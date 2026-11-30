@@ -1,0 +1,74 @@
+# Mule lifecycle simulator parameters (docs/DESIGN.md §1).
+# Every value is a modelling ASSUMPTION for a synthetic prototype, not a measured
+# statistic. Ranges are [low, high], sampled uniformly unless noted.
+# Amounts are in the base data's units (IBM AML mixes currencies; treated as INR-like).
+
+seed: 42                         # all randomness flows from this (AGENTS.md)
+
+base:
+  ibm_laundering_as_mule: true   # IBM accounts that both receive and send laundering txns are labelled mule (DATA.md)
+
+accounts:
+  genuine_age_days: [365, 3650]  # existing customers opened 1-10 years before their first txn
+  household_device_share: 0.02   # share of genuine accounts sharing a device with another (families)
+  account_types: {savings: 0.85, current: 0.15}
+  occupations:                   # share of genuine customers; annual declared income (median, lognormal sigma)
+    salaried:      {share: 0.45, income_median: 600000,  income_sigma: 0.5}
+    self_employed: {share: 0.20, income_median: 900000,  income_sigma: 0.7}
+    student:       {share: 0.10, income_median: 60000,   income_sigma: 0.6}
+    homemaker:     {share: 0.10, income_median: 120000,  income_sigma: 0.6}
+    retired:       {share: 0.15, income_median: 300000,  income_sigma: 0.5}
+
+mules:
+  n_rings: 5                     # rings injected into a laptop sample
+  ring_size: [3, 6]              # mules per ring
+  occupation_weights: {student: 0.5, homemaker: 0.3, salaried: 0.2}  # recruits are often low-income
+  income_scale: 0.5              # mules' declared income is this x the occupation median (low declared income)
+  open_before_start_days: [20, 90]   # account opened shortly before use
+  quiet_period_days: [7, 30]     # dormant after opening before first big credit
+  fan_in_senders: [8, 25]        # distinct new victim senders per mule
+  fan_in_amount: [5000, 50000]   # per victim credit
+  fan_in_span_hours: [6, 72]     # all victim credits land within this span
+  pass_through_hours: [1, 24]    # money leaves within 24h of the last credit
+  drain_fraction: [0.90, 1.00]   # share of inflow sent out (below 1 = partial drain, noise)
+  chain_prob: 0.5                # chance a mule forwards to the next ring member instead of the beneficiaries
+  beneficiaries_per_ring: [1, 3] # common cash-out accounts per ring
+  shared_device_prob: 0.8        # chance a ring member uses the ring's shared device/phone
+  channels: [UPI, IMPS, NEFT]
+
+lookalikes:                      # genuine accounts with mule-like surface patterns (label genuine_lookalike)
+  window_days: 90                # activity simulated over this many days from start
+  students:
+    count: 20
+    open_before_start_days: [30, 365]  # many student accounts are new too
+    family_senders: [1, 3]       # credits come from a few family accounts
+    credits: [10, 40]            # many small credits
+    credit_amount: [500, 5000]
+    spend_share: [0.6, 0.95]     # most of it is spent, but slowly, in small debits
+  merchants:
+    count: 20
+    payers: [30, 100]            # many distinct payers (high fan-in)
+    payment_amount: [100, 3000]
+    settle_every_days: 7         # weekly sweep to a supplier
+    settle_share: [0.5, 0.8]
+  salary:
+    count: 20
+    months: 3
+    salary_amount: [30000, 150000]
+    debits_per_month: [5, 15]    # spending spread across the month
+    spend_share: [0.7, 1.0]
+
+noise:
+  jitter_minutes: 30             # random timing jitter on every injected txn
+  dormant_then_active:           # genuine accounts waking up after a long gap (label normal)
+    count: 10
+    dormant_days: [180, 720]
+    burst_credits: [5, 15]
+    credit_amount: [2000, 20000]
+
+police:
+  requests_per_ring: [1, 3]      # victims who report to NCRP per ring
+  report_delay_hours: [2, 72]    # time from the victim's debit to the request reaching the bank
+
+baf:
+  enabled: false                 # onboarding profile from BAF (DESIGN.md §1); off until BAF data is available
