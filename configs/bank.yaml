@@ -1,0 +1,9 @@
+# Synthetic bank details used in notices (E) and grievances (H). PLACEHOLDERS ONLY:
+# no real names, phone numbers, emails or addresses (AGENTS.md rule 2). A bank fills these in.
+bank_name: "SIM Bank (demo)"
+nodal_officer:                   # R13: nodal officer named on website and in branches
+  title: "Nodal Officer, Suspected Mule Accounts"
+  email: "nodal.officer@bank.invalid"
+  phone: "<nodal-officer-phone>"
+  address: "<servicing-branch-address>"
+removal_process_url: "https://bank.invalid/hold-review"   # R4: how to get the hold removed
