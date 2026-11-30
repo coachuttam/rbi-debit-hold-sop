@@ -272,10 +272,30 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 2. **Deep merchants unreached:** at receipt time, little of a complaint's own money has reached the deep merchants, so the traced rules hold no innocent account and the likely-innocent flag is not exercised here. The baseline reaches merchants only by following transfers funded by other victims' earlier money.
 3. **Defaults unchanged:** no rule beats proportional clearly on capture (FIFO is +1.1 points within the sd), and proportional is the regulator-friendly default. `rule: proportional`, `min_confidence: 0.05`.
 
-**Open (owner's call):** a later trace horizon (re-trace as money moves), confidence without the share factor, and scoring the flag on baseline-held accounts.
+**Owner's decisions (after the first results), applied:**
+1. **Confidence = per-hop decay only** (0.85); the share-of-funds factor is removed, since under proportional the amount already shrinks by the share. Floor trade-off (proportional, 5 seeds):
+
+   | min_confidence | 0.5 | 0.3 | 0.2 | 0.05 |
+   |---|---|---|---|---|
+   | capture | 80.1% | 80.3% | 80.3% | 80.3% |
+   | innocent accounts held | 1.2 | 1.6 | 1.6 | 1.6 |
+   | innocent ₹ held | ₹0 | ₹0 | ₹0 | ₹0 |
+   | accounts held | 314 | 322 | 322 | 322 |
+
+   **Default `min_confidence: 0.5`** (in effect about hop 5): fewest innocent holds for −0.2 points of capture. With decay only, a floor acts like a hop limit; time and `min_amount` bound most traces. The default was picked on these same seeds.
+2. **Request-delay scenarios** (proportional / naive):
+   - **Day 0:** capture 100 / 100%, no innocent account held (the money hasn't moved).
+   - **Day 3:** capture 59.2 / 100%; innocent accounts 5.4 / 133; innocent ₹ ₹0 / ₹34.0L; accounts held 540 / 702; deep merchants reached 5.4 / 132.
+   - **Day 7:** capture 34.8 / 100%; innocent accounts 19.8 / 674; innocent ₹ ₹0 / ₹167L; accounts held 895 / 1,700.
+
+   Late requests lose most of the money to spreading, and naive tracing then freezes hundreds of innocent accounts.
+3. **The flag on naive baseline holds** catches 27.2 of 28.6 innocent accounts (95%), and wrongly flags 0.8 ± 0.8 mule accounts a seed: a 72-hour fan-in can touch 4 calendar days, the rule's minimum. Left as is and noted.
+4. **Headline** (in `outputs/tracing/report.md`): "Naive: 28.6 innocent accounts, ₹91.5L held; Proportional: 1.2 innocent accounts, ₹37.9L held, 80.1% of stolen money still in system captured."
+
+**Main table at the default** (proportional / fifo / lifo / LIBR / naive): capture 80.1 / 78.6 / 76.9 / 62.3 / 100%; innocent accounts 1.2 / 6.0 / 0 / 0 / 28.6; innocent ₹ ₹0 / ₹0 / ₹0 / ₹0.2L / ₹7.4L; accounts held 314 / 150 / 145 / 164 / 350. Proportional stays the default rule. 5 seeds, 161 s, 364 MB.
 
 ## Pending
-- Tracing: later trace horizon / confidence definition / flag exercised on deep merchants (ADR-038).
+- Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010).
 - Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
 - GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
