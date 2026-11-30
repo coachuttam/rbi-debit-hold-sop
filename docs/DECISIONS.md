@@ -127,7 +127,13 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 **Decision:** `detection/behaviour.py` trains a seeded, deterministic LightGBM on both window sets plus the reused features, with positives weighted to balance the classes. Reasons come from LightGBM's own TreeSHAP (`pred_contrib=True`), which is exact and needs no `shap` call. The top 3 raising features become sentences in `detection/reasons.py`. Window and hub features get account wording there; reused features keep aml-pipeline `reasons.reason_text` wording, and the closing "(raises the score by x)" follows `plain_reason`. Pushes are in log-odds. Out-of-fold scores (GroupKFold by ring/account, 5 folds) feed fusion.
 **Why:** account features need account wording; transaction templates such as "The sender paid..." would misdescribe them.
 
+## ADR-023: Fusion = logistic regression on out-of-fold component scores; GNN off for now (30 Nov 2026)
+**Decision:** `detection/fusion.py` standardises the enabled component scores and fits a balanced logistic regression on **out-of-fold** behaviour scores and the profile score. It never trains on a behaviour score fitted on the same group. Switches live in `configs/detection.yaml`; an enabled component must have a score on every row, otherwise fusion fails loudly (no silent imputation). Each component's push is coefficient × standardised value, and the top 3 reasons are the components' own sentences ranked by push. Output is `schemas.RiskScore`.
+**GNN off:** the HI-Small GNN export (ADR-013) scores IBM accounts only, and no simulated account has a score. Using it now would let "has a GNN score" reveal "is synthetic". Turn it on once the GNN scores the simulated graph (fine-tuning on simulator labels, DESIGN.md §2).
+**Onboarding off** (BAF unavailable); **external off** (none supplied).
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
+- GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).

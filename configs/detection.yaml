@@ -47,3 +47,13 @@ behaviour:                       # LightGBM on both window sets + reused feature
   colsample_bytree: 0.8
   folds: 5                       # GroupKFold on the training panel for out-of-fold scores (fusion input)
   top_reasons: 3                 # SHAP reasons kept per account
+
+fusion:                          # logistic regression over component scores (ADR-023)
+  components:                    # switch: true = used. An enabled component must have a score for every row.
+    onboarding: false            # BAF onboarding score; off until BAF data is available
+    behaviour: true              # out-of-fold LightGBM log-odds
+    profile: true                # profile check (B)
+    gnn: false                   # off: the GNN export scores IBM accounts only, so presence would reveal synthetic rows
+    external: false              # optional external score (e.g. MuleHunter.AI); off when not supplied
+  C: 1.0                         # inverse L2 strength
+  top_reasons: 3
