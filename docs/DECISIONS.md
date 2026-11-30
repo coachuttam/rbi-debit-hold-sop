@@ -123,6 +123,10 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 
 **Why:** a time split alone lets the same ring or account train and test; a group split alone lets later days inform earlier ones. A held-out variant measures generalisation to a typology the model has never seen.
 
+## ADR-022: Behaviour model = LightGBM with exact TreeSHAP reasons (30 Nov 2026)
+**Decision:** `detection/behaviour.py` trains a seeded, deterministic LightGBM on both window sets plus the reused features, with positives weighted to balance the classes. Reasons come from LightGBM's own TreeSHAP (`pred_contrib=True`), which is exact and needs no `shap` call. The top 3 raising features become sentences in `detection/reasons.py`. Window and hub features get account wording there; reused features keep aml-pipeline `reasons.reason_text` wording, and the closing "(raises the score by x)" follows `plain_reason`. Pushes are in log-odds. Out-of-fold scores (GroupKFold by ring/account, 5 folds) feed fusion.
+**Why:** account features need account wording; transaction templates such as "The sender paid..." would misdescribe them.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).

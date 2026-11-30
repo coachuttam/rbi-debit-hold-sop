@@ -37,3 +37,13 @@ split:                           # time AND group split; nothing from test group
   train_days: 6                  # the first N score dates are train; later dates are test
   test_group_share: 0.5          # share of groups (ring_id for rings, else the account) sent to test
   holdout_variants: [slow_drain] # mule variants never trained on; test only, reported separately
+
+behaviour:                       # LightGBM on both window sets + reused features (ADR-022)
+  n_estimators: 300
+  learning_rate: 0.05
+  num_leaves: 15
+  min_child_samples: 20
+  subsample: 0.8
+  colsample_bytree: 0.8
+  folds: 5                       # GroupKFold on the training panel for out-of-fold scores (fusion input)
+  top_reasons: 3                 # SHAP reasons kept per account

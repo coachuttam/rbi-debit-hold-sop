@@ -41,6 +41,11 @@ mypy_path = "src"
 packages = ["mule_sop"]
 
 [[tool.mypy.overrides]]
+# Third-party packages without type stubs.
+module = ["sklearn", "sklearn.*", "lightgbm", "lightgbm.*", "shap"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
 # aml-pipeline is untyped and imported only through mule_sop._compat.
 module = ["src", "src.*"]
 ignore_missing_imports = true
