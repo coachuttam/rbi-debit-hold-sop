@@ -13,6 +13,9 @@ from mule_sop.reporting.str_draft import (
     escape,
     load_str_settings,
 )
+from mule_sop.reporting.str_draft import (
+    to_markdown as draft_markdown,
+)
 
 S = load_str_settings(Path(__file__).resolve().parents[2] / "configs/str.yaml")
 INJECTION = (
@@ -28,6 +31,7 @@ def package(explanation: str | None = "Money was from my cousin for a wedding.")
         account={"open_date": "2022-08-20", "occupation": "student", "declared_income": 30000.0,
                  "account_type": "savings"},
         complaints=[{"request_id": "SIM-REQ000012", "victim_acct": "SIM-VIC000045",
+                     "first_mule_acct": "SIM-MULE000123",
                      "txn_id": "SIM-TXN000301", "reported_amount": "25312.5",
                      "txn_ts": "2022-09-03T11:00:00", "received_ts": "2022-09-04T10:00:00"}],
         alerts=[], reasons=["₹25,312.50 traced from complaint SIM-REQ000012 via 1 hop."],
@@ -121,3 +125,29 @@ def test_multi_fact_citations_with_spaces() -> None:
 
     draft = draft_str(package(), S, says)
     assert draft.checks[0]["ids"] == ["F02", "F06"] and draft.check_note_violations == []
+
+
+def test_complaint_fact_names_the_receiving_account() -> None:
+    complaint = build_facts(package())[1]
+    assert "paid to account SIM-MULE000123" in complaint.text
+    assert complaint.accounts == ["SIM-VIC000045", "SIM-MULE000123"]
+
+
+def test_hybrid_draft_flags_but_keeps_failing_grounds_sentences() -> None:
+    def says(_messages: list[dict[str, str]]) -> str:
+        return (
+            "Victim account SIM-VIC000045 paid ₹25,312.50 to SIM-MULE000123. [F02]\n"
+            "The money then went to SIM-BEN000999. [F02]"
+        )
+
+    draft = draft_str(package(), S, says)
+    assert len(draft.grounds) == 2 and draft.flagged_share == 0.5 and not draft.passes
+    md = draft_markdown(draft, package())
+    assert "**[CHECK: account SIM-BEN000999 not in cited facts]**" in md
+    assert "## Facts (template" in md and all(x.endswith("]") for x in draft.facts_section)
+
+
+def test_template_grounds_when_llm_is_unavailable() -> None:
+    draft = draft_str(package(), S, None)
+    assert draft.source == "template" and 1 <= len(draft.grounds) <= 5 and draft.passes
+    assert "template (LLM unavailable)" in draft_markdown(draft, package())

@@ -1,0 +1,38 @@
+"""Background STR drafting on referral (ADR-043)."""
+
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from mule_sop.reporting.draft_worker import DraftWorker
+from mule_sop.reporting.str_draft import load_str_settings
+from mule_sop.workflow.audit import AuditStore
+from mule_sop.workflow.calendar import ManualClock
+from mule_sop.workflow.engine import SopEngine
+from mule_sop.workflow.policy import load_policy
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).parent))
+from test_str_draft import package  # noqa: E402
+
+
+def test_referral_queues_a_draft_that_becomes_ready() -> None:
+    policy = load_policy(ROOT / "configs/policy/india_rbi_2026.yaml")
+    clock = ManualClock(datetime(2022, 9, 1, 10))
+    e = SopEngine(policy, clock, AuditStore(), lambda a, t: 50_000.0)
+
+    def chat(_messages: list[dict[str, str]]) -> str:
+        return "Victim account SIM-VIC000045 paid ₹25,312.50 to SIM-MULE000123. [F02]"
+
+    worker = DraftWorker(lambda case: package(), load_str_settings(ROOT / "configs/str.yaml"), chat)
+    e.listeners.append(worker.on_transition)
+    case = e.flag("ACC", "police", "C1", "system", {})
+    e.propose(case.case_id, "analyst-1", 5_000.0, "C1", [])
+    e.approve(case.case_id, "C1", "officer-2", "senior_officer")
+    e.send_notice(case.case_id, "sms", "system")
+    assert worker.queued == 0
+    clock.set(datetime(2022, 9, 9))
+    e.tick()  # no explanation: referred -> draft queued
+    worker.wait()
+    ready = worker.ready["CASE000007"]
+    assert worker.queued == 1 and ready.draft.passes and ready.time_to_ready >= 0

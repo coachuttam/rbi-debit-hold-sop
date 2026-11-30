@@ -154,6 +154,7 @@ class SopEngine:
     ) -> None:
         self.policy, self.clock, self.audit, self.balance = policy, clock, audit, balance
         self.ops = ops
+        self.listeners: list[Callable[[SopCase, State, State], None]] = []  # e.g. STR drafts
         self.cases: dict[str, SopCase] = {}
         self._open: dict[str, str] = {}  # account -> open case id
 
@@ -176,7 +177,10 @@ class SopEngine:
         now = self.clock.now()
         case.history.append((now, str(case.state), str(to)))
         self._log(case, actor, f"{case.state}->{to}", why)
+        before = case.state
         case.state = to
+        for listener in self.listeners:
+            listener(case, before, to)
         if to in TERMINAL:
             case.times.setdefault("closed", now)
             case.close_reason = case.close_reason or str(

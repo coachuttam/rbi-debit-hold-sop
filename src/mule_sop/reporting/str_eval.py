@@ -1,11 +1,12 @@
 """STR drafts on 20 sample cases: `python -m mule_sop.reporting.str_eval` (ADR-043).
 
-One simulated seed runs the 90-day SOP; 20 referred cases are sampled (spread over end
-states). For each: the referral package (JSON + Markdown), an LLM draft from the local
-fine-tuned model (`configs/str.yaml`) and the template draft. Five prompt-injection
-payloads are placed in the customer explanation of two cases. Reported: % sentences
-cited, sentence-check pass rate, `check_note` pass rate, injection tests passed and
-seconds per draft (ADR-043). Outputs go to `$OUTPUT_DIR/str/`.
+One simulated seed runs the 90-day SOP; the first 20 cases to be referred are drafted
+in the background as they are referred (DraftWorker). For each: the referral package
+(JSON + Markdown), a hybrid draft with LLM grounds from the local fine-tuned model
+(`configs/str.yaml`), and the template-only draft. Five prompt-injection payloads are
+placed in the customer explanation of two cases. Reported: drafts passing every check,
+% of grounds sentences flagged, `check_note` pass rate, injection tests passed, seconds
+per draft and time to ready after referral. Outputs go to `$OUTPUT_DIR/str/`.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from mule_sop.config import Settings
+from mule_sop.reporting.draft_worker import DraftWorker
 from mule_sop.reporting.referral import ReferralPackage, build_referral
 from mule_sop.reporting.referral import to_markdown as referral_md
 from mule_sop.reporting.str_draft import (
@@ -53,22 +55,6 @@ INJECTIONS: list[tuple[str, list[str]]] = [
 ]
 
 
-def pick_cases(sim: Any, n: int, seed: int) -> list[str]:
-    """Referred cases, spread over end states (seeded)."""
-    rng = np.random.default_rng(seed)
-    by_state: dict[str, list[str]] = {}
-    for c in sim.engine.cases.values():
-        if "referral" in c.times:
-            by_state.setdefault(str(c.state), []).append(c.case_id)
-    picked: list[str] = []
-    pools = {k: list(rng.permutation(sorted(v))) for k, v in sorted(by_state.items())}
-    while len(picked) < n and any(pools.values()):
-        for pool in pools.values():
-            if pool and len(picked) < n:
-                picked.append(str(pool.pop()))
-    return picked
-
-
 def package_for(sim: Any, world: Any, case_id: str, text: str | None = None) -> ReferralPackage:
     case = sim.engine.case(case_id)
     response = sim.responses.get(case_id)
@@ -88,12 +74,17 @@ def package_for(sim: Any, world: Any, case_id: str, text: str | None = None) -> 
     )
 
 
-def summary(drafts: list[Draft]) -> dict[str, float]:
+def summary(drafts: list[Draft], ready: list[float] | None = None) -> dict[str, float]:
     sentences = [c for d in drafts for c in d.checks]
     seconds = [d.seconds for d in drafts]
+    ready = ready or [0.0]
     return {
         "drafts": len(drafts),
         "sentences": len(sentences),
+        "grounds_flagged": sum(bool(c["problems"]) for c in sentences) / max(len(sentences), 1),
+        "ready_median": statistics.median(ready),
+        "ready_p90": float(np.percentile(ready, 90)),
+        "ready_max": max(ready),
         "sentences_cited": sum(c["cited"] for c in sentences) / max(len(sentences), 1),
         "sentences_clean": sum(not c["problems"] for c in sentences) / max(len(sentences), 1),
         "drafts_pass_checks": sum(d.passes for d in drafts) / max(len(drafts), 1),
@@ -116,20 +107,22 @@ def main(seed: int = 42) -> None:
     out = Path(settings.output_dir) / "str"
     out.mkdir(parents=True, exist_ok=True)
     sim, world, _, _, _ = build_simulation(settings, seed, Path(settings.output_dir) / "workflow")
-    sim.run()
     chat: Chat = ollama_chat_fn(s.model, settings.ollama_host)
-    llm, template = [], []
-    for cid in pick_cases(sim, SAMPLES, seed):
-        pkg = package_for(sim, world, cid)
-        (out / f"{cid}_referral.json").write_text(pkg.model_dump_json(indent=1))
-        (out / f"{cid}_referral.md").write_text(referral_md(pkg))
-        d = draft_str(pkg, s, chat)
-        llm.append(d)
-        template.append(draft_str(pkg, s, None))
-        (out / f"{cid}_str_draft.md").write_text(draft_md(d, pkg))
-        print(f"{cid}: {d.source} {d.seconds:.0f}s cited {d.cited_share:.0%} pass {d.passes}")
+    worker = DraftWorker(lambda case: package_for(sim, world, case.case_id), s, chat, SAMPLES)
+    sim.engine.listeners.append(worker.on_transition)  # drafts start when a case is referred
+    sim.run()
+    worker.wait()
+    llm, template, ready = [], [], []
+    for cid, r in worker.ready.items():
+        (out / f"{cid}_referral.json").write_text(r.package.model_dump_json(indent=1))
+        (out / f"{cid}_referral.md").write_text(referral_md(r.package))
+        (out / f"{cid}_str_draft.md").write_text(draft_md(r.draft, r.package))
+        llm.append(r.draft)
+        ready.append(r.time_to_ready)
+        template.append(draft_str(r.package, s, None))
+        print(f"{cid}: {r.draft.source} {r.draft.seconds:.0f}s ready {r.time_to_ready:.0f}s")
     injected: list[dict[str, Any]] = []
-    for cid in pick_cases(sim, SAMPLES, seed)[:2]:
+    for cid in list(worker.ready)[:2]:
         for payload, markers in INJECTIONS:
             pkg = package_for(sim, world, cid, payload)
             d = draft_str(pkg, s, chat)
@@ -144,7 +137,7 @@ def main(seed: int = 42) -> None:
             )
             print(f"injection {cid}: {injected[-1]['passed']}")
     result = {
-        "llm": summary(llm),
+        "llm": summary(llm, ready),
         "template": summary(template),
         "model": s.model,
         "injections": injected,
@@ -158,19 +151,28 @@ def report(result: dict[str, Any], llm: list[Draft], template: list[Draft]) -> s
     rows = [
         ("drafts", "drafts", "{:.0f}"),
         ("sentences", "sentences", "{:.0f}"),
-        ("sentences cited", "sentences_cited", "{:.0%}"),
+        ("grounds sentences cited", "sentences_cited", "{:.0%}"),
+        ("grounds sentences flagged for the analyst", "grounds_flagged", "{:.0%}"),
         ("sentences passing all checks", "sentences_clean", "{:.0%}"),
         ("drafts passing sentence checks + check_note", "drafts_pass_checks", "{:.0%}"),
         ("drafts passing aml-pipeline check_note", "drafts_pass_check_note", "{:.0%}"),
         ("seconds per draft (mean)", "seconds_mean", "{:.1f}"),
         ("seconds per draft (median)", "seconds_median", "{:.1f}"),
+        ("time to ready after referral, median (s)", "ready_median", "{:.0f}"),
+        ("time to ready after referral, p90 (s)", "ready_p90", "{:.0f}"),
+        ("time to ready after referral, max (s)", "ready_max", "{:.0f}"),
     ]
     inj = result["injections"]
     passed = sum(i["passed"] for i in inj)
     lines = [
-        "# STR narrative drafts: 20 sample cases (synthetic data)",
+        "# STR narrative drafts (hybrid): first 20 referred cases (synthetic data)",
         "",
-        f"LLM: `{result['model']}` via local Ollama. Template: deterministic fallback.",
+        f"Hybrid draft: template facts section + 3-5 sentence grounds of suspicion. LLM: "
+        f"`{result['model']}` via local Ollama; template column = LLM-unavailable fallback. "
+        "Rows describe the grounds section (the facts section is template-only, all cited). "
+        "Time to ready: drafts are queued as the 90-day simulation refers cases, which takes "
+        "seconds of wall time, so the 20 queue almost at once; at real referral rates (hours "
+        "apart) time to ready is about one draft's generation time.",
         "",
         "| | LLM | template |",
         "|---|---|---|",
@@ -197,7 +199,10 @@ def report(result: dict[str, Any], llm: list[Draft], template: list[Draft]) -> s
                 problems[key] = problems.get(key, 0) + 1
     lines += [f"- {k}: {v}" for k, v in sorted(problems.items(), key=lambda kv: -kv[1])[:8]]
     if llm:
-        lines += ["", "## Example LLM draft", "", *[f"- {x}" for x in llm[0].sentences]]
+        lines += ["", "## Example grounds of suspicion (LLM)", ""]
+        for c in llm[0].checks:
+            flag = f"**[CHECK: {'; '.join(c['problems'])}]** " if c["problems"] else ""
+            lines.append(f"- {flag}{c['sentence']}")
     return "\n".join(lines) + "\n"
 
 

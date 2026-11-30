@@ -22,7 +22,15 @@ SCHEMA_NOTE = (
     "FIU-IND format. Synthetic data only."
 )
 MAX_TXNS = 20
-COMPLAINT_KEYS = ("request_id", "victim_acct", "txn_id", "reported_amount", "txn_ts", "received_ts")
+COMPLAINT_KEYS = (
+    "request_id",
+    "victim_acct",
+    "first_mule_acct",
+    "txn_id",
+    "reported_amount",
+    "txn_ts",
+    "received_ts",
+)
 
 EXPLANATIONS = {  # synthetic customer explanations by reply type (Step 7 samples)
     "genuine": "These credits are from my relatives for a family function. I can share "

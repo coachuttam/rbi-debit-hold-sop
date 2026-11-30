@@ -1,5 +1,5 @@
 # STR narrative draft (G), ADR-043. Model choices, not regulatory values.
 model: aml-student-typology2     # fine-tuned Qwen2.5-7B LoRA (typology case notes), Q4_K_M GGUF in local Ollama; 8k context
-prompt_version: v1
+prompt_version: v2                # hybrid draft: LLM writes only the 3-5 sentence grounds of suspicion (ADR-043)
 label: "DRAFT - format to be aligned with FIU-IND requirements. Prepared from synthetic data for analyst review."
 max_facts: 40                    # keep the prompt well inside the 8k context

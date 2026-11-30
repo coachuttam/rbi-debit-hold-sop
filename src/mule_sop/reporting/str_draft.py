@@ -59,18 +59,34 @@ class Fact:
 
 @dataclass
 class Draft:
+    """Hybrid draft (ADR-043): template facts section + a short grounds-of-suspicion summary.
+
+    The grounds come from the LLM (or from templates when it is unavailable). Every
+    grounds sentence is checked; failing ones stay in the draft, highlighted for the
+    analyst, never dropped.
+    """
+
     label: str
-    sentences: list[str]
-    source: str  # "llm" or "template"
+    facts_section: list[str]
+    grounds: list[str]
+    source: str  # who wrote the grounds: "llm" or "template"
     model: str | None
     seconds: float
-    checks: list[dict[str, Any]]
+    checks: list[dict[str, Any]]  # one per grounds sentence
     check_note_violations: list[str]
     raw: str = ""
 
     @property
+    def sentences(self) -> list[str]:
+        return [*self.facts_section, *self.grounds]
+
+    @property
     def cited_share(self) -> float:
         return float(sum(c["cited"] for c in self.checks)) / max(len(self.checks), 1)
+
+    @property
+    def flagged_share(self) -> float:
+        return float(sum(bool(c["problems"]) for c in self.checks)) / max(len(self.checks), 1)
 
     @property
     def passes(self) -> bool:
@@ -98,14 +114,16 @@ def build_facts(pkg: ReferralPackage, max_facts: int = 40) -> list[Fact]:
     )
     for c in pkg.complaints:
         amount, day = float(c["reported_amount"]), c["txn_ts"][:10]
+        to = c.get("first_mule_acct", "")
         raw.append(
             Fact(
                 "",
                 f"Police complaint {c['request_id']}: victim account {c['victim_acct']} "
-                f"reported {_rupees(amount)} paid on {day} (transaction {c['txn_id']}).",
+                f"reported {_rupees(amount)} paid to account {to} on {day} "
+                f"(transaction {c['txn_id']}).",
                 [amount],
                 [day],
-                [c["victim_acct"]],
+                [c["victim_acct"], to] if to else [c["victim_acct"]],
             )
         )
     for x in pkg.alerts:
@@ -303,6 +321,16 @@ def check_note_adapter(sentences: list[str], facts: list[Fact]) -> list[str]:
     return [str(v) for v in check_note(note, evidence)]
 
 
+GROUNDS_FACTS = ("Police complaint", "The bank's detection", "Fund trace", "A debit hold",
+                 "No explanation", "The customer gave", "Enhanced due diligence")  # fmt: skip
+
+
+def template_grounds(facts: list[Fact]) -> list[str]:
+    """Fallback grounds summary: up to 5 key facts as cited sentences."""
+    keys = [f for f in facts if f.text.startswith(GROUNDS_FACTS)]
+    return template_sentences(keys[:5])
+
+
 def template_sentences(facts: list[Fact]) -> list[str]:
     """Fallback: one cited sentence per fact (customer text summarised, never quoted)."""
     out = []
@@ -324,7 +352,7 @@ def ollama_chat_fn(model: str, host: str) -> Chat:
 
 
 def draft_str(pkg: ReferralPackage, s: StrSettings, chat: Chat | None) -> Draft:
-    """LLM draft with checks; template draft if `chat` is None or the call fails."""
+    """Template facts section + grounds from the LLM (template grounds if unavailable)."""
     facts = build_facts(pkg, s.max_facts)
     by_id = {f.fact_id: f for f in facts}
     t0 = time.time()
@@ -335,26 +363,41 @@ def draft_str(pkg: ReferralPackage, s: StrSettings, chat: Chat | None) -> Draft:
             source, model = "llm", s.model
         except OSError:
             raw = ""
-    sentences = split_sentences(raw) if source == "llm" else template_sentences(facts)
+    grounds = split_sentences(raw) if source == "llm" else template_grounds(facts)
     seconds = time.time() - t0
-    checks = [check_sentence(x, by_id) for x in sentences]
-    violations = check_note_adapter(sentences, facts)
-    return Draft(s.label, sentences, source, model, seconds, checks, violations, raw)
+    checks = [check_sentence(x, by_id) for x in grounds]
+    violations = check_note_adapter(grounds, facts)
+    return Draft(
+        s.label,
+        template_sentences(facts),
+        grounds,
+        source,
+        model,
+        seconds,
+        checks,
+        violations,
+        raw,
+    )
 
 
 def to_markdown(draft: Draft, pkg: ReferralPackage) -> str:
-    """The draft for the analyst: label, sentences, and flagged problems."""
+    """The draft for the analyst: label, grounds (flagged sentences highlighted), facts."""
+    who = "LLM " + str(draft.model) if draft.source == "llm" else "template (LLM unavailable)"
     lines = [
         f"# STR narrative draft - {pkg.case_id}",
         "",
         f"> {draft.label}",
         "",
-        f"Source: {draft.source}" + (f" ({draft.model})" if draft.model else ""),
+        f"## Grounds of suspicion (written by {who}; check every sentence)",
         "",
     ]
     for c in draft.checks:
-        flag = "" if not c["problems"] else "  **[CHECK: " + "; ".join(c["problems"]) + "]**"
-        lines.append(f"- {c['sentence']}{flag}")
+        if c["problems"]:
+            lines.append(f"- **[CHECK: {'; '.join(c['problems'])}]** {c['sentence']}")
+        else:
+            lines.append(f"- {c['sentence']}")
     if draft.check_note_violations:
-        lines += ["", "fact_check.check_note: " + "; ".join(draft.check_note_violations)]
+        lines += ["", "aml-pipeline check_note: " + "; ".join(draft.check_note_violations)]
+    lines += ["", "## Facts (template, each sentence cites its fact)", ""]
+    lines += [f"- {x}" for x in draft.facts_section]
     return "\n".join(lines) + "\n"
