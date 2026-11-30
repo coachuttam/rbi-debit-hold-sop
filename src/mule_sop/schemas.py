@@ -64,6 +64,7 @@ class HoldProposal(BaseModel):
     trace_path: list[str]
     confidence: float = Field(ge=0, le=1)
     reasons: list[str]
+    likely_innocent: bool = False  # "review before holding" (DESIGN.md §3 step 6)
 
 
 class AuditEvent(BaseModel):

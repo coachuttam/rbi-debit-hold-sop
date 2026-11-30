@@ -243,6 +243,15 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 
 **Why not `evidence_flow.onward_pool`:** it covers two steps inside a 7-day evidence window and carries no amounts or balances, so it can't allocate money across hops. It stays for the analyst's graph view.
 
+## ADR-037: Hold calculator, likely-innocent flag, naive baseline (30 Nov 2026)
+**Decision:** `tracing/hold.py` turns a trace into one `HoldProposal` per account still holding traced money.
+- **Hold:** min(traced money still there, current balance). Scope comes from the policy file (`hold.default_scope: amount`, R3).
+- **Reasons:** "₹3.0L of the ₹3.0L balance traced from complaint SIM-REQ000012 via 2 hops; confidence 0.72." plus the path. Amounts are in lakh/crore.
+- **Likely innocent (review before holding):** account age ≥ 180 days, at least 3 credits before the traced money, and traced share < 10% of its credits. The flag is a new field, `HoldProposal.likely_innocent`.
+- **Baseline `naive_holds`:** the full disputed amount (up to the balance) wherever the naive trace reached.
+
+Nothing is placed automatically (ADR-003).
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
