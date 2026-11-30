@@ -31,7 +31,6 @@ META = [
     "group",
     "split",
     "test_group",
-    "fusion_fold",
 ]
 COMPONENTS = [
     "profile_score",
@@ -90,12 +89,10 @@ def assign_split(
     dates: list[pd.Timestamp],
     s: SplitSettings,
     seed: int,
-    fusion_share: float = 0.5,
 ) -> pd.DataFrame:
     """`split` = train (early date, train group), test (late date, test group) or unused.
 
-    Also `test_group`, and `fusion_fold`: a seeded `fusion_share` of the train groups whose
-    transactions the transaction detector never trains on; fusion fits on them (ADR-030).
+    Also `test_group`: whether the row's group was sent to test.
     """
     groups = np.array(sorted(panel["group"].unique()))
     rng = np.random.default_rng(seed)
@@ -107,11 +104,7 @@ def assign_split(
     split = np.where(
         ~late & ~in_test_group, "train", np.where(late & in_test_group, "test", "unused")
     )
-    train_groups = np.array(sorted(set(groups) - test_groups))
-    fold = set(train_groups[rng.random(len(train_groups)) < fusion_share])
-    return panel.assign(
-        split=split, test_group=in_test_group, fusion_fold=panel["group"].isin(fold)
-    )
+    return panel.assign(split=split, test_group=in_test_group)
 
 
 def feature_columns(panel: pd.DataFrame) -> list[str]:

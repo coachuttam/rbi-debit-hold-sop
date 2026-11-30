@@ -12,7 +12,7 @@ from mule_sop.detection.txn_detector import (
 )
 
 DAY = pd.Timestamp("2022-09-01")
-S = DetectorSettings(window_days=7, validation_share=0.25, fusion_share=0.5)
+S = DetectorSettings(window_days=7, validation_share=0.25, fit_days=6)
 
 
 def per_txn() -> pd.DataFrame:
@@ -32,17 +32,26 @@ def per_txn() -> pd.DataFrame:
     )
 
 
-def test_training_rows_are_ibm_early_and_clean() -> None:
+def test_training_rows_are_time_only() -> None:
     t = per_txn()
-    rows = training_rows(t, DAY + pd.Timedelta(days=5), {"B/3"})
-    kept = t[rows]
-    assert not kept["synthetic"].any() and (kept["ts"] < DAY + pd.Timedelta(days=5)).all()
-    assert not ((kept["from_acct"] == "B/3") | (kept["to_acct"] == "B/3")).any()
+    rows = training_rows(t, DAY + pd.Timedelta(days=5))
+    assert (t.loc[rows, "ts"] < DAY + pd.Timedelta(days=5)).all() and rows.sum() > 0
+
+
+def test_account_scores_ignore_the_training_period() -> None:
+    scored = pd.DataFrame(
+        {"ts": [DAY, DAY + pd.Timedelta(days=5)], "from_acct": ["A", "A"], "to_acct": ["X", "Y"],
+         "score": [0.9, 0.2]}
+    )  # fmt: skip
+    out = account_scores_at(
+        scored, pd.Index(["A"]), DAY + pd.Timedelta(days=6), 7, DAY + pd.Timedelta(days=4)
+    )
+    assert out.loc["A", "transaction_max"] == 0.2  # the day-0 txn was training data
 
 
 def test_detector_learns_and_accounts_get_max_and_mean() -> None:
     t = per_txn()
-    detector = fit_detector(t, training_rows(t, DAY + pd.Timedelta(days=6), set()), ["f", "g"], S)
+    detector = fit_detector(t, training_rows(t, DAY + pd.Timedelta(days=6)), ["f", "g"], S)
     scored = score_transactions(detector, t, ["f", "g"])
     assert scored.loc[t["is_laundering"] == 1, "score"].mean() > scored["score"].mean()
     out = account_scores_at(scored, pd.Index(["B/1", "NONE"]), DAY + pd.Timedelta(days=8), 7)

@@ -59,13 +59,6 @@ def test_features_have_no_ids_or_labels(panel: pd.DataFrame) -> None:
     assert not [c for c in cols if any(b in c for b in banned)]
 
 
-def test_fusion_fold_is_a_share_of_train_groups_only(panel: pd.DataFrame) -> None:
-    fold = panel[panel["fusion_fold"]]
-    assert len(fold) and not fold["test_group"].any()
-    train_groups = set(panel.loc[~panel["test_group"], "group"])
-    assert 0 < fold["group"].nunique() < len(train_groups)
-
-
 def test_detector_scores_are_not_behaviour_features(panel: pd.DataFrame) -> None:
     cols = feature_columns(panel.assign(transaction_max=0.0, transaction_mean=0.0))
-    assert "transaction_max" not in cols and "fusion_fold" not in cols and "test_group" not in cols
+    assert "transaction_max" not in cols and "test_group" not in cols

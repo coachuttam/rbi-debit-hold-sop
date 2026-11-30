@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from mule_sop.detection.leakage import is_simulated, provenance_probe
+from mule_sop.detection.leakage import construction_probe, is_simulated, provenance_probe
 
 
 def panel(leak: bool) -> pd.DataFrame:
@@ -30,3 +30,19 @@ def test_mules_are_excluded() -> None:
     p = panel(leak=True).assign(label=["mule"] * 1_000 + ["normal"] * 1_000)
     out = provenance_probe(p, ["f", "g"], seed=0)
     assert out["simulated_share"] == 0.5
+
+
+def test_construction_probe_reads_planted_timing() -> None:
+    rng = np.random.default_rng(0)
+    n = 2_000
+    mule = (np.arange(n) % 10 == 0).astype(int)
+    p = pd.DataFrame(
+        {
+            "is_mule": mule,
+            "group": [f"G{i}" for i in range(n)],
+            "account_age_days": np.where(mule == 1, 20, 2_000) + rng.normal(0, 5, n),
+            "days_to_first_credit": rng.normal(size=n),
+            "days_to_first_big_credit": rng.normal(size=n),
+        }
+    )
+    assert construction_probe(p, seed=0)["auc"] > 0.95

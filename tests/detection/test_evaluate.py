@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from mule_sop.detection.evaluate import RuleSettings, evaluate, flag, rules_score
+from mule_sop.detection.evaluate import RuleSettings, evaluate, flag, rules_score, subsample_mules
 
 D1, D2 = pd.Timestamp("2022-09-08"), pd.Timestamp("2022-09-09")
 OPEN = pd.Timestamp("2022-09-01")
@@ -65,3 +65,16 @@ def test_rules_score_counts_hits() -> None:
     )
     score = rules_score(p, s)
     assert 4 <= score[0] < 5 and 0 <= score[1] < 1
+
+
+def test_subsample_keeps_share_per_variant_and_all_genuine_rows() -> None:
+    rows = [(f"F{i}", "mule", "fast") for i in range(50)] + [
+        (f"S{i}", "mule", "slow_drain") for i in range(50)
+    ]
+    rows += [(f"N{i}", "normal", None) for i in range(9_900)]
+    test = pd.DataFrame(rows, columns=["account_id", "label", "variant"])
+    out = subsample_mules(test, 0.002, seed=0)
+    mules = out[out["label"] == "mule"]
+    assert (out["label"] == "normal").sum() == 9_900
+    assert 15 <= len(mules) <= 25  # ~0.2% of ~9,920 rows
+    assert set(mules["variant"]) == {"fast", "slow_drain"}

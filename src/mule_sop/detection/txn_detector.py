@@ -1,12 +1,11 @@
-"""aml-pipeline's LightGBM transaction detector as an account-level component (ADR-030).
+"""aml-pipeline's LightGBM transaction detector as an account-level component (ADR-030, ADR-033).
 
-`train_detector` (aml-pipeline `src/model.py`, via `_compat`) is retrained here on IBM
-rows of the HI-Small sample: training dates only, and no transaction that touches a
-test-group account or a fusion-fold account. Its leaky format/currency/cross-bank
-features are dropped (ADR-019). Every transaction is then scored, and each account
-gets the max and mean score of its transactions in the trailing window before the
-score date. Fusion fits only on fusion-fold accounts, whose transactions the detector
-never trained on.
+`train_detector` (aml-pipeline `src/model.py`, via `_compat`) is retrained on the
+track's own transactions before a time cutoff (time-only split; no account
+exclusion). Leaky format/currency/cross-bank features are dropped (ADR-019). Account
+scores (max and mean over the trailing window) use **only transactions after the
+cutoff**, so no account score comes from a transaction the detector trained on; an
+account can still appear on both sides of the cutoff (reported as overlap).
 """
 
 from __future__ import annotations
@@ -21,15 +20,13 @@ from pydantic import BaseModel, Field
 class DetectorSettings(BaseModel):
     window_days: float = Field(gt=0)
     validation_share: float = Field(gt=0, lt=1)
-    fusion_share: float = Field(gt=0, lt=1)
+    fit_days: float = Field(gt=0)  # train on transactions before start + fit_days
 
 
-def training_rows(per_txn: pd.DataFrame, cutoff: pd.Timestamp, excluded: set[str]) -> pd.Series:
-    """IBM rows before `cutoff` that touch no excluded account."""
-    ibm = ~per_txn["synthetic"].astype(bool)
-    early = per_txn["ts"] < cutoff
-    clean = ~(per_txn["from_acct"].isin(excluded) | per_txn["to_acct"].isin(excluded))
-    return ibm & early & clean
+def training_rows(per_txn: pd.DataFrame, cutoff: pd.Timestamp) -> pd.Series:
+    """Every transaction of the track before `cutoff` (time-only split)."""
+    rows: pd.Series = per_txn["ts"] < cutoff
+    return rows
 
 
 def fit_detector(
@@ -53,10 +50,19 @@ def score_transactions(detector: Any, per_txn: pd.DataFrame, columns: list[str])
 
 
 def account_scores_at(
-    scored: pd.DataFrame, ids: pd.Index, score_date: pd.Timestamp, window_days: float
+    scored: pd.DataFrame,
+    ids: pd.Index,
+    score_date: pd.Timestamp,
+    window_days: float,
+    not_before: pd.Timestamp | None = None,
 ) -> pd.DataFrame:
-    """Max and mean transaction score per account over the trailing window (0 if none)."""
+    """Max and mean transaction score per account over the trailing window (0 if none).
+
+    Transactions before `not_before` (the detector's training period) are ignored.
+    """
     since = score_date - pd.Timedelta(days=window_days)
+    if not_before is not None:
+        since = max(since, not_before)
     recent = scored[(scored["ts"] >= since) & (scored["ts"] < score_date)]
     sides = pd.concat(
         [

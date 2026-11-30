@@ -44,6 +44,20 @@ class SplitSettings(BaseModel):
     holdout_variants: list[str]
 
 
+class SimulatedTrack(BaseModel):
+    start: str
+    span_days: float = Field(gt=0)
+
+
+class IbmTrack(BaseModel):
+    max_rows: int = Field(gt=0)
+
+
+class TrackSettings(BaseModel):
+    simulated: SimulatedTrack
+    ibm: IbmTrack
+
+
 class DetectionParams(BaseModel):
     """All detection settings; see the YAML for the reason behind each."""
 
@@ -58,6 +72,7 @@ class DetectionParams(BaseModel):
     rules: RuleSettings
     evaluation: EvaluationSettings
     transaction_detector: DetectorSettings
+    tracks: TrackSettings
 
 
 def load_detection_params(path: Path = Path("configs/detection.yaml")) -> DetectionParams:

@@ -71,9 +71,18 @@ rules:                           # rules-only baseline: count of rule hits (ADR-
 evaluation:                      # daily alert budget = share of active accounts (ADR-024)
   budgets: [0.001, 0.005, 0.01]
   default_budget: 0.005
+  test_mule_share: 0.002         # test mules subsampled (by account, per variant) to ~0.2% of active rows (ADR-033)
   seeds: [42, 43, 44, 45, 46]    # each seed redraws the IBM sample, the simulator and the split (ADR-026)
 
-transaction_detector:            # aml-pipeline train_detector on IBM rows, aggregated per account (ADR-030)
+transaction_detector:            # aml-pipeline train_detector, aggregated per account (ADR-030, ADR-033)
   window_days: 7                 # max and mean of the account's transaction scores over the trailing N days
   validation_share: 0.25         # last share (by time) of the detector's training rows: early stopping + weight choice
-  fusion_share: 0.5              # share of train groups held out of detector training; fusion fits only on them
+  fit_days: 4                    # time-only split: train on the track's txns before start + 4 days; account scores
+                                 # use only later txns; fusion fits on train score dates after the cutoff
+
+tracks:                          # evaluated separately so provenance cannot help (ADR-033)
+  simulated:                     # all-simulated: synthetic mules, look-alikes, synthetic normals; no IBM rows
+    start: "2022-09-01"
+    span_days: 10                # same days as HI-Small's dense span
+  ibm:                           # IBM-only: IBM laundering mules on the HI-Small sample; nothing injected
+    max_rows: 200000

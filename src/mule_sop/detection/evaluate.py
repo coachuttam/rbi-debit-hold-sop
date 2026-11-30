@@ -58,6 +58,7 @@ class RuleSettings(BaseModel):
 class EvaluationSettings(BaseModel):
     budgets: list[float] = Field(min_length=1)
     default_budget: float = Field(gt=0, lt=1)
+    test_mule_share: float = Field(gt=0, lt=1)
     seeds: list[int] = Field(min_length=1)
 
 
@@ -143,3 +144,26 @@ def evaluate(
     out["active_mules_per_day"] = float(mule_rows.sum() / days_tested)
     out["mule_share_of_active"] = float(mule_rows.mean())
     return out
+
+
+def subsample_mules(test: pd.DataFrame, share: float, seed: int) -> pd.DataFrame:
+    """Keep a seeded subset of test mule accounts so mules are ~`share` of active rows.
+
+    The same fraction of accounts is kept in every variant (at least one each), and a
+    kept account keeps all its rows; genuine rows are untouched (ADR-033).
+    """
+    is_mule = test["label"] == Label.MULE.value
+    mule_rows, other_rows = int(is_mule.sum()), int((~is_mule).sum())
+    if mule_rows == 0:
+        return test
+    target = share / (1 - share) * other_rows
+    fraction = min(1.0, target / mule_rows)
+    rng = np.random.default_rng(seed)
+    keep: list[str] = []
+    accounts = test.loc[is_mule, ["account_id", "variant"]].drop_duplicates("account_id")
+    for _, group in accounts.groupby("variant"):
+        ids = sorted(group["account_id"])
+        n = max(1, round(fraction * len(ids)))
+        keep += [ids[i] for i in rng.permutation(len(ids))[:n]]
+    kept: pd.DataFrame = test[~is_mule | test["account_id"].isin(keep)]
+    return kept
