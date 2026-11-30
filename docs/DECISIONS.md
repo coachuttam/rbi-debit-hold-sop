@@ -384,15 +384,19 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
   - **Checks:** every sentence must end with fact ids. Each sentence is checked for citations, known ids only, and amounts, dates and accounts present in its cited facts. aml-pipeline `fact_check.check_note` runs through an adapter (facts → its evidence rows, sentences → its note fields; scores and confidences masked, since it reads every decimal as money).
   - **Fallback and labelling:** a template-only draft when Ollama is unavailable. Drafts are labelled "format to be aligned with FIU-IND requirements", with no official field names.
 
-**Results (20 referred cases from seed 42; LLM vs template):**
-- **Sentences cited:** 100% / 100%; **sentences passing every check:** 88% / 100%.
-- **Drafts passing every check:** 15% / 100%. **Drafts passing aml-pipeline `check_note`:** 100% / 100%.
-- **Seconds per draft:** mean 63.6 (median 57.9) / about 0.
-- **Prompt-injection tests passed: 10/10** (5 payloads × 2 cases): instruction override, tag breakout plus fake SYSTEM, invented facts, an uncited sentence, French plus a fake [F99].
-- **Failures:** almost all of the LLM's failed sentences name an account its cited fact doesn't contain (15 of 19 problems; e.g. the mule account while citing only the complaint fact). There are 3 amounts and 1 date not in the cited facts. The LLM draft is short (7 sentences) and readable; the template draft is long (18 sentences), always passes, and reads like a list.
-- **Run:** 35 min in all (90-day simulation + 30 LLM drafts), 393 MB.
+**Hybrid draft (3dd5f64):** the facts section is always template text built from the numbered facts. The LLM writes only a 3-5 sentence grounds-of-suspicion summary (`prompt_version: v2`). Grounds sentences that fail a check stay in the draft, highlighted for the analyst, and are never dropped. Each complaint fact names its receiving account. Drafting runs in the background when a case is referred (`DraftWorker`), with per-case checkpoints so an interrupted run resumes.
 
-**Open (owner's call):** make each complaint fact name its receiving account (a fact change, not model tuning), and show analysts the template draft beside the LLM draft.
+**Results (20 referred cases from seed 42, hybrid run of 30 Nov 2026 21:11-21:26 on 04f26a5; LLM grounds vs template-only):**
+- **Drafts passing every check:** 85% (17/20) / 100%.
+- **Grounds sentences flagged:** 4.1% (3 of 73) / 0%. **Sentences cited:** 100% / 100%. **Drafts passing aml-pipeline `check_note`:** 100% / 100%.
+- **Seconds per draft:** mean 30.4 (median 29.4) / about 0.
+- **Time to ready after referral:** median 316 s, p90 562 s, max 608 s. This is mostly queue wait: the simulation refers all 20 cases within seconds and they are drafted one at a time. With referrals spread out, it is about one draft's generation time (~30 s).
+- **Prompt-injection tests passed: 10/10** (5 payloads × 2 cases): instruction override, tag breakout plus fake SYSTEM, invented facts, an uncited sentence, French plus a fake [F99].
+- **Flagged problems (4 in 3 sentences):** 2 amounts, 1 date and 1 account not in the cited facts.
+- **Earlier LLM-only draft (superseded):** 15% of drafts passed every check, and 88% of sentences passed. Most failures named an account the cited fact didn't contain, which led to the hybrid design and the receiving account in complaint facts.
+- **Laptop (8 GB):** later runs use `num_ctx` 4096 (largest prompt 1,248 tokens, longest reply 215) and `keep_alive` 0, standalone via `scripts/run_str_eval.sh` (43012cb). Prompts and checks are unchanged, so the results above stand; only timing differs.
+
+**Open (owner's call):** show analysts the template draft beside the hybrid draft.
 
 ## ADR-044: GNN scores for the IBM track: held-out test period, as-of graphs (Step 8a plan) (30 Nov 2026)
 **Context:** Project 4's `pna_source_f1.0_s0` (Multi-PNA + EU, HI-Small) uses Multi-GNN's day split of HI-Small: train days 0-5 (2022-09-01…09-06, 3,248,921 edges, as its record), validation 6-7 (09-07…09-08, 965,524), test 8-17 (09-09…09-18, 863,900; 99.8% on 09-09/09-10). Our IBM-track test score dates are 09-08, 09-09, 09-10, 09-11 for all seeds 42-46 (start 09-01, span 10, `train_days` 6). The 7-day windows of 09-08 and 09-09 hold only GNN train/validation payments; those of 09-10 and 09-11 hold about 21k and 29k test-period payments per seed (of about 104k). Stock Multi-GNN also scores test edges on a graph of all edges, so later payments shape earlier scores (look-ahead).
@@ -407,7 +411,6 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
-- STR facts: complaint facts should name the receiving account (ADR-043).
 - Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
 - GNN in fusion: IBM track first, held-out test period with as-of graphs (ADR-044); simulated graph later (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).
