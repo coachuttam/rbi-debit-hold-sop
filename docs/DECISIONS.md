@@ -102,6 +102,10 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 **Why:** before this, mule activity fell in Jun–Aug 2022 (before the data) and look-alikes after it, so a time split or the date itself separated them. With no new normal accounts, "new account = mule" would have been learnable.
 **Consequence:** windows must fit 10 days (ADR-018). The 518 IBM laundering mules are old accounts with IBM's own typologies, so evaluation reports them separately.
 
+## ADR-018: Detection windows from config, sized for HI-Small (30 Nov 2026)
+**Decision:** window lengths come from `configs/detection.yaml`: 1/3/7/14 days for both the open_date set and the trailing as-of set. **Production would use 7/30/90 days**; only the YAML changes. Both sets are cut at the score date (no look-ahead), and the as-of set adds `account_age_days`. No feature is derived from an account, device or phone id.
+**Why:** HI-Small covers 10 days; 30/90-day windows would never fill and would only repeat the 14-day values.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).

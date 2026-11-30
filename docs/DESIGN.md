@@ -16,7 +16,7 @@ IBM AML gives a transaction graph with laundering labels but no account-opening 
 
 Every synthetic row carries `synthetic=True`. Code: `src/mule_sop/simulator/`, run with `python -m mule_sop.simulator.run`.
 
-**Account-level aggregation:** `detection/windows.py` turns transactions into account features per 7/30/90 days from `open_date` (ADR-012). Used to check the simulated lifecycle and as behaviour-model input.
+**Account-level aggregation:** `detection/windows.py` turns transactions into account features per window from `open_date` and per trailing as-of window before the score date (ADR-012, ADR-014); lengths in `configs/detection.yaml` (1/3/7/14 days on HI-Small, 7/30/90 in production; ADR-018). Used to check the simulated lifecycle and as behaviour-model input.
 
 ## 2. Detection (A) and profile check (B)
 

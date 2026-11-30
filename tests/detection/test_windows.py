@@ -1,9 +1,17 @@
 """Account window features on made-up transactions."""
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
-from mule_sop.detection.windows import account_window_features
+from mule_sop.detection.params import load_detection_params
+from mule_sop.detection.windows import (
+    WindowParams,
+    account_window_features,
+    asof_window_features,
+    features_at,
+)
 
 OPEN = pd.Timestamp("2026-01-01")
 
@@ -56,3 +64,49 @@ def test_inactive_account_gets_zeros(features: pd.DataFrame) -> None:
     q = features.loc["Q"]
     assert q["credit_count_90d"] == 0 and q["pass_through_ratio_90d"] == 0
     assert pd.isna(q["days_to_first_credit"])
+
+
+def _txns() -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            (at(1), "X", "A", 5_000.0),
+            (at(2), "Y", "A", 15_000.0),
+            (at(3), "A", "Z", 18_000.0),
+            (at(6), "Y", "A", 2_000.0),
+        ],
+        columns=["ts", "from_acct", "to_acct", "amount"],
+    )
+
+
+ACCOUNTS = pd.DataFrame({"account_id": ["A"], "open_date": [OPEN]})
+PARAMS = WindowParams(windows=(1, 3, 7, 14), asof_windows=(1, 3, 7, 14))
+
+
+def test_open_date_windows_stop_at_score_date() -> None:
+    """No look-ahead: a txn after the score date never counts, even inside the window."""
+    f = account_window_features(_txns(), ACCOUNTS, PARAMS, score_date=at(4, hour=0))
+    row = f.set_index("account_id").loc["A"]
+    assert row["credit_count_14d"] == 2  # the day-6 credit is after the score date
+    assert row["debit_sum_7d"] == 18_000
+
+
+def test_asof_windows_count_days_before_score_date() -> None:
+    f = asof_window_features(_txns(), ACCOUNTS, at(7, hour=0), PARAMS).set_index("account_id")
+    row = f.loc["A"]
+    assert row["credit_count_1d_asof"] == 1  # day 6 credit only
+    assert row["credit_count_3d_asof"] == 1  # day 3 is a debit; day 2 is 4.5 days back
+    assert row["debit_sum_7d_asof"] == 18_000 and row["credit_count_7d_asof"] == 3
+    assert row["account_age_days"] == 7.0
+
+
+def test_features_at_has_both_sets_and_no_id_columns() -> None:
+    f = features_at(_txns(), ACCOUNTS, at(7, hour=0), PARAMS)
+    cols = set(f.columns)
+    assert {"credit_sum_14d", "credit_sum_14d_asof", "account_age_days"} <= cols
+    assert not any("device" in c or "phone" in c for c in cols)
+
+
+def test_window_lengths_come_from_config() -> None:
+    p = load_detection_params(Path(__file__).resolve().parents[2] / "configs/detection.yaml")
+    assert p.windows.to_params().windows == (1, 3, 7, 14)
+    assert p.windows.to_params().asof_windows == (1, 3, 7, 14)

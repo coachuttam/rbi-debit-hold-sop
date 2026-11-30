@@ -1,8 +1,12 @@
-"""Transaction → account features over windows counted from `open_date` (DESIGN.md §2).
+"""Transaction → account features over windows (DESIGN.md §2, ADR-012, ADR-014, ADR-018).
 
-For each window W (default 7/30/90 days) only transactions in [open_date,
-open_date + W) count. These feed the behaviour model (Part 3) and let the
-simulator's mule lifecycle be checked at account level.
+Two sets, both cut at the score date so nothing after it is used:
+
+- open_date windows: transactions in [open_date, open_date + W), early-life signals;
+- as-of windows: transactions in [score_date - W, score_date), any account's recent state.
+
+Window lengths come from `configs/detection.yaml` (1/3/7/14 days to fit HI-Small;
+production would use 7/30/90). No feature reads an account id.
 """
 
 from __future__ import annotations
@@ -19,7 +23,8 @@ SECONDS_PER_DAY = 86_400.0
 class WindowParams:
     """Feature settings. Model choices, not regulatory values; tuned in Part 3."""
 
-    windows: tuple[int, ...] = (7, 30, 90)
+    windows: tuple[int, ...] = (7, 30, 90)  # open_date windows
+    asof_windows: tuple[int, ...] = (7, 30, 90)  # trailing windows before the score date
     big_credit: float = 10_000.0  # "first big credit" threshold, base-data units
     round_unit: float = 1_000.0  # an amount divisible by this counts as round
     night_hours: tuple[int, int] = (0, 6)  # [start, end) local hour
@@ -36,8 +41,10 @@ def _events(txns: pd.DataFrame, accounts: pd.DataFrame) -> pd.DataFrame:
     return events[events["age_days"] >= 0]
 
 
-def _window(events: pd.DataFrame, days: int, p: WindowParams) -> pd.DataFrame:
-    e = events[events["age_days"] < days]
+def _window(
+    events: pd.DataFrame, days: int, p: WindowParams, clock: str = "age_days"
+) -> pd.DataFrame:
+    e = events[events[clock] < days]
     is_credit = e["sign"] == 1
     hour = e["ts"].dt.hour
     e = e.assign(
@@ -73,17 +80,25 @@ def _window(events: pd.DataFrame, days: int, p: WindowParams) -> pd.DataFrame:
     return out.add_suffix(f"_{days}d")
 
 
+def _before(txns: pd.DataFrame, score_date: pd.Timestamp | None) -> pd.DataFrame:
+    return txns if score_date is None else txns[txns["ts"] < score_date]
+
+
 def account_window_features(
-    txns: pd.DataFrame, accounts: pd.DataFrame, params: WindowParams | None = None
+    txns: pd.DataFrame,
+    accounts: pd.DataFrame,
+    params: WindowParams | None = None,
+    score_date: pd.Timestamp | None = None,
 ) -> pd.DataFrame:
-    """Per-account features for each window, plus days to first (big) credit.
+    """Per-account open_date-window features, plus days to first (big) credit.
 
     `txns` needs ts, from_acct, to_acct, amount; `accounts` needs account_id,
-    open_date. Every account in `accounts` gets a row; no activity gives zeros and
-    NaN for the "days to" columns.
+    open_date. Only transactions before `score_date` count (all if None). Every
+    account in `accounts` gets a row; no activity gives zeros and NaN for the
+    "days to" columns.
     """
     p = params or WindowParams()
-    events = _events(txns, accounts)
+    events = _events(_before(txns, score_date), accounts)
     index = pd.Index(accounts["account_id"], name="account_id")
     parts = [_window(events, w, p).reindex(index).fillna(0.0) for w in p.windows]
     credits = events[events["sign"] == 1]
@@ -93,3 +108,36 @@ def account_window_features(
         {"days_to_first_credit": first, "days_to_first_big_credit": big}
     ).reindex(index)
     return pd.concat([lifetime, *parts], axis=1).reset_index()
+
+
+def asof_window_features(
+    txns: pd.DataFrame,
+    accounts: pd.DataFrame,
+    score_date: pd.Timestamp,
+    params: WindowParams | None = None,
+) -> pd.DataFrame:
+    """Per-account features over the trailing windows before `score_date` (suffix `_asof`).
+
+    Also `account_age_days` at the score date. Works for accounts of any age.
+    """
+    p = params or WindowParams()
+    events = _events(_before(txns, score_date), accounts)
+    events["lookback_days"] = (score_date - events["ts"]).dt.total_seconds() / SECONDS_PER_DAY
+    index = pd.Index(accounts["account_id"], name="account_id")
+    parts = [
+        _window(events, w, p, clock="lookback_days").add_suffix("_asof").reindex(index).fillna(0.0)
+        for w in p.asof_windows
+    ]
+    opened = pd.to_datetime(accounts.set_index("account_id")["open_date"]).reindex(index)
+    age = ((score_date - opened).dt.total_seconds() / SECONDS_PER_DAY).rename("account_age_days")
+    return pd.concat([age, *parts], axis=1).reset_index()
+
+
+def features_at(
+    txns: pd.DataFrame, accounts: pd.DataFrame, score_date: pd.Timestamp, params: WindowParams
+) -> pd.DataFrame:
+    """Both window sets for every account, as of `score_date` (one row per account)."""
+    early = account_window_features(txns, accounts, params, score_date)
+    recent = asof_window_features(txns, accounts, score_date, params)
+    out = early.merge(recent, on="account_id", validate="one_to_one")
+    return out.assign(score_date=score_date)
