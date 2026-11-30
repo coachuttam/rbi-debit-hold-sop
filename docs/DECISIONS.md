@@ -311,6 +311,30 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 
 **Tests:** explanation day 6/7/8, decision 6/7/8 days after the explanation, release day 30/31/32 after referral, the notice deadline, maker-checker, account-level two-approver, ledger caps and per-complaint release, and authority direction from 9 states.
 
+## ADR-040: Notices (E), grievances (H) and the 90-day SOP simulation (30 Nov 2026)
+**Decision:**
+- **Notices (E):** `reporting/notices.py` renders SMS, email and letter, each with the four R4 items (reasons, removal process, officer contact, a dated explanation request) and a masked account. Plus a notice of any authority direction (R11). Bank contacts are placeholders in `configs/bank.yaml` (`.invalid`, `<…>`).
+- **Grievances (H):** `workflow/grievance.py` acknowledges on receipt, sets a due date 30 calendar days out, keeps a nodal-officer queue ordered by due date, and records late ones as missed (R13).
+- **Simulation:** `python -m mule_sop.workflow.simulate` runs 90 days over 5 seeds of one simulated world.
+  - **Police flow:** every police request, traced with proportional at receipt. Likely-innocent proposals are reviewed and rejected. 5% of first-hop full-confidence mules get account-level holds (two approvers + reason).
+  - **Bank flow:** the frozen detection model's alerts at the 0.5% budget. Test mules are subsampled to the evaluation's 0.2% prevalence, otherwise every alert was a mule and the genuine path went unexercised (seed 42 first run: 326 cases, all mules). The proposed hold = min(balance, credits in the last 3 days).
+  - **Behaviour** (`configs/workflow_sim.yaml`): customer replies by true group, EDD outcomes, police directions (30% within 30 days, 20% late), and grievances. Staff act inside the policy limits.
+
+**Results (mean ± sd):**
+- **Deadlines missed: 0** on every seed (target 0).
+- **Cases:** 258 police and 87 bank; 319 holds placed.
+- **End states:** RELEASED 90, CONTINUED_BY_ORDER 109, INOPERATIVE_RULES 120, CLOSED_NO_ACTION 26 ± 34.
+- **Median hold:** 38.1 days. Most cases are mules with no reply: referral on day 8, then day 31 after referral (R10) is day 39. Released cases: 27.9 ± 6.2 days.
+- **Money:** ₹59.9L released, ₹90.5L continued, ₹0 still held at day 90. ₹23.0L released from mule accounts (EDD passed with no direction); ₹6.0L held on genuine accounts at day 90 (EDD failed or a police order).
+- **Grievances:** 44.6 filed, all resolved in time.
+- **Audit:** about 3,965 events a seed, and the chain verifies.
+- **Run:** 207 s, 947 MB.
+
+**Findings:**
+1. CLOSED_NO_ACTION is mostly bank alerts with **no balance left** (80 in seed 44, 36 in seed 46): detection flags these accounts after the money has gone.
+2. ₹23L of mule money is released on day 31 when EDD passes and no direction arrives, which is the cost of R10's default release.
+3. Zero missed deadlines shows the engine schedules and enforces every timer under compliant staff behaviour, not that a real team would meet them.
+
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010).
