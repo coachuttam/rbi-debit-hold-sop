@@ -15,6 +15,7 @@ import pandas as pd
 
 from mule_sop.schemas import Label
 
+TAINT_COLUMNS = ["txn_id", "source_txn", "amount"]
 TXN_COLUMNS = [
     "txn_id",
     "ts",
@@ -41,6 +42,7 @@ class AccountSpec:
     phone_id: str | None = None
     ring_id: str | None = None
     variant: str | None = None  # mule typology: fast, slow_drain, ibm
+    opening_balance: float | None = None  # balance before the account's first txn in the data
 
 
 class Builder:
@@ -52,6 +54,11 @@ class Builder:
         self.rows: list[dict[str, Any]] = []
         self.specs: dict[str, AccountSpec] = {}
         self._counts: Counter[str] = Counter()
+        # Ground-truth taint (ADR-035): chain accounts hold "pockets" of victim money.
+        self.pockets: dict[str, list[list[Any]]] = {}  # account -> [[source_txn, amount], ...]
+        self.pocket_ts: dict[str, pd.Timestamp] = {}  # last tainted inflow per account
+        self.taint: list[dict[str, Any]] = []
+        self.beneficiaries: list[tuple[str, str, str]] = []  # (account, ring_id, variant)
 
     def new_id(self, prefix: str) -> str:
         """A fresh synthetic id such as `SIM-MULE000001`."""
@@ -102,6 +109,59 @@ class Builder:
             }
         )
         return txn_id, when
+
+    def start_taint(self, txn_id: str, account: str, amount: float, ts: pd.Timestamp) -> None:
+        """A victim credit: the whole amount is tainted money of its own source."""
+        self.taint.append({"txn_id": txn_id, "source_txn": txn_id, "amount": float(amount)})
+        self.pockets.setdefault(account, []).append([txn_id, float(amount)])
+        self.pocket_ts[account] = max(ts, self.pocket_ts.get(account, ts))
+
+    def pocket_total(self, account: str) -> float:
+        """Tainted money the account still holds (ground truth)."""
+        return float(sum(piece[1] for piece in self.pockets.get(account, [])))
+
+    def taint_txn(
+        self,
+        ts: pd.Timestamp,
+        src: str,
+        dst: str,
+        amount: float,
+        channel: str,
+        track_dst: bool = True,
+    ) -> tuple[str, pd.Timestamp]:
+        """A transfer out of a chain account, carrying tainted pieces in a random order.
+
+        The pieces are drawn in a random order, so the ground truth favours no tracing
+        rule (ADR-035). The transfer never precedes the sender's last tainted inflow.
+        `track_dst=False` makes the receiver terminal (a genuine merchant).
+        """
+        txn_id, when = self.txn(ts, src, dst, amount, channel, True)
+        floor = self.pocket_ts.get(src)
+        if floor is not None and when <= floor:
+            when = floor + pd.Timedelta(minutes=1)
+            self.rows[-1]["ts"] = when
+        pocket = self.pockets.get(src, [])
+        left = float(self.rows[-1]["amount"])
+        for i in self.rng.permutation(len(pocket)):
+            if left <= 1e-9:
+                break
+            piece = pocket[int(i)]
+            take = min(piece[1], left)
+            if take <= 0:
+                continue
+            piece[1] -= take
+            left -= take
+            self.taint.append({"txn_id": txn_id, "source_txn": piece[0], "amount": take})
+            if track_dst:
+                self.pockets.setdefault(dst, []).append([piece[0], take])
+        if track_dst:
+            self.pocket_ts[dst] = max(when, self.pocket_ts.get(dst, when))
+        self.pockets[src] = [p for p in pocket if p[1] > 1e-9]
+        return txn_id, when
+
+    def taint_table(self) -> pd.DataFrame:
+        """Ground truth: tainted amount per (transfer, victim credit)."""
+        return pd.DataFrame(self.taint, columns=TAINT_COLUMNS)
 
     def transactions(self) -> pd.DataFrame:
         """All recorded transfers as a frame with the standard columns."""

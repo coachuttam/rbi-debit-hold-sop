@@ -22,6 +22,7 @@ ACCOUNT_COLUMNS = [
     "device_id",
     "phone_id",
     "synthetic",
+    "opening_balance",
 ]
 LABEL_COLUMNS = ["account_id", "label", "role", "ring_id", "variant"]
 
@@ -66,6 +67,7 @@ def _generic(txns: pd.DataFrame, ap: AccountParams, rng: np.random.Generator) ->
             "device_id": "SIM-HDEV" + serial,
             "phone_id": "SIM-HPH" + serial,
             "synthetic": True,
+            "opening_balance": np.nan,  # set in build_accounts from declared income
         }
     )
     share = int(round(ap.household_device_share * n))
@@ -101,7 +103,7 @@ def build_accounts(
             continue  # created but never transacted
         row = accounts.loc[spec.account_id]
         row["open_date"] = spec.open_date.normalize()
-        for field in ("occupation", "device_id", "phone_id", "declared_income"):
+        for field in ("occupation", "device_id", "phone_id", "declared_income", "opening_balance"):
             value = getattr(spec, field)
             if value is not None:
                 row[field] = value
@@ -110,6 +112,11 @@ def build_accounts(
         accounts.loc[spec.account_id] = row
         labels.loc[spec.account_id] = [spec.label.value, spec.role, spec.ring_id, spec.variant]
     accounts["open_date"] = pd.to_datetime(accounts["open_date"])
+    unset = accounts["opening_balance"].isna()
+    months = rng.uniform(*ap.opening_balance_months, size=int(unset.sum()))
+    monthly = accounts.loc[unset, "declared_income"].astype(float) / 12
+    accounts.loc[unset, "opening_balance"] = np.round(monthly.to_numpy() * months, 2)
+    accounts["opening_balance"] = accounts["opening_balance"].astype(float)
     return (
         accounts.reset_index()[ACCOUNT_COLUMNS],
         labels.rename_axis("account_id").reset_index()[LABEL_COLUMNS].astype(pd.StringDtype()),

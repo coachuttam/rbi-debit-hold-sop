@@ -18,6 +18,7 @@ accounts:
   genuine_age_days: [365, 3650]  # existing customers opened 1-10 years before their first txn
   new_genuine_share: 0.05        # base accounts that are new customers instead (so new != mule; ADR-017)
   new_genuine_age_days: [0, 30]  # their age at first txn in the data
+  opening_balance_months: [0.5, 3]  # genuine opening balance = declared monthly income x this (tracing, ADR-035)
   household_device_share: 0.02   # share of genuine accounts sharing a device with another (families)
   account_types: {savings: 0.85, current: 0.15}
   occupations:                   # share of genuine customers; annual declared income (median, lognormal sigma)
@@ -48,6 +49,15 @@ mules:
   variants: {fast: 0.7, slow_drain: 0.3}  # per ring; slow_drain is held out of training entirely (ADR-017)
   slow_drain_days: [3, 7]        # slow_drain: money leaves over this many days instead of within 24h
   slow_drain_debits: [3, 8]      # slow_drain: number of smaller outgoing debits
+  opening_balance: [0, 2000]     # chain accounts start nearly empty (ADR-035)
+
+layering:                        # beneficiary -> layer accounts -> genuine merchants (ADR-035, tracing ground truth)
+  share: 1.0                     # beneficiaries that layer
+  forward_share: [0.6, 0.95]     # share of held tainted money passed on at each hop
+  hops: [1, 5]                   # layer accounts after the beneficiary
+  hop_delay_hours: [1, 12]
+  merchant_payments: [2, 6]      # the last layer spends at genuine merchants/shops (hop 5-10 from the victim)
+  merchant_amount: [500, 5000]
 
 lookalikes:                      # genuine accounts with mule-like surface patterns (label genuine_lookalike)
   # activity spreads over the data span (ADR-017)

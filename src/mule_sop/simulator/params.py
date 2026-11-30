@@ -45,6 +45,7 @@ class AccountParams(BaseModel):
     genuine_age_days: Range
     new_genuine_share: Share = 0.0
     new_genuine_age_days: Range = (0.0, 30.0)
+    opening_balance_months: Range = (0.5, 3.0)  # genuine balance = declared monthly income x this
     household_device_share: Share
     account_types: dict[str, float]
     occupations: dict[str, Occupation]
@@ -71,6 +72,18 @@ class MuleParams(BaseModel):
     variants: dict[str, float]  # per-ring typology: fast, slow_drain
     slow_drain_days: Range  # slow_drain: money leaves over this many days
     slow_drain_debits: Range  # slow_drain: number of outgoing debits
+    opening_balance: Range = (0.0, 2000.0)  # chain accounts start nearly empty
+
+
+class LayeringParams(BaseModel):
+    """Beneficiary -> layer accounts -> genuine merchants (ADR-035)."""
+
+    share: Share  # beneficiaries that layer at all
+    forward_share: Range  # share of held tainted money passed on at each hop
+    hops: Range  # layer accounts after the beneficiary
+    hop_delay_hours: Range
+    merchant_payments: Range  # small payments from the last layer to genuine merchants
+    merchant_amount: Range
 
 
 class StudentParams(BaseModel):
@@ -149,6 +162,7 @@ class SimulatorParams(BaseModel):
     base: BaseParams = BaseParams()
     accounts: AccountParams
     mules: MuleParams
+    layering: LayeringParams
     lookalikes: LookalikeParams
     noise: NoiseParams
     police: PoliceParams

@@ -16,7 +16,7 @@ import pandas as pd
 from mule_sop.config import Settings
 from mule_sop.simulator.accounts import build_accounts
 from mule_sop.simulator.builder import TXN_COLUMNS, Builder
-from mule_sop.simulator.lifecycle import inject_rings
+from mule_sop.simulator.lifecycle import add_layering, inject_rings
 from mule_sop.simulator.lookalikes import (
     add_dormant_then_active,
     add_merchants,
@@ -30,12 +30,13 @@ from mule_sop.simulator.police import police_requests
 
 @dataclass
 class SimResult:
-    """The four simulator tables."""
+    """The simulator tables; `taint` is the tracing ground truth (ADR-035)."""
 
     accounts: pd.DataFrame
     transactions: pd.DataFrame
     labels: pd.DataFrame
     police_requests: pd.DataFrame
+    taint: pd.DataFrame
 
 
 def data_span_days(base: pd.DataFrame, start: pd.Timestamp) -> float:
@@ -68,6 +69,8 @@ def simulate(
     add_salary(b, params.lookalikes, params.accounts, start, span_days)
     add_dormant_then_active(b, params.noise.dormant_then_active, params.accounts, start, span_days)
     add_synthetic_normals(b, params.noise.synthetic_normals, params.accounts, start, span_days)
+    merchants = sorted(a for a, spec in b.specs.items() if spec.role in ("merchant", "shop"))
+    add_layering(b, params.layering, params.mules, params.accounts, merchants)
     requests = police_requests(b, params.police, credits)
     parts = [frame for frame in (base[TXN_COLUMNS], b.transactions()) if not frame.empty]
     txns = pd.concat(parts, ignore_index=True)
@@ -75,13 +78,13 @@ def simulate(
     accounts, labels = build_accounts(
         txns, b.specs, params.accounts, rng, params.base.ibm_laundering_as_mule
     )
-    return SimResult(accounts, txns, labels, requests)
+    return SimResult(accounts, txns, labels, requests, b.taint_table())
 
 
 def write(result: SimResult, folder: Path) -> None:
     """Write each table as zstd Parquet."""
     folder.mkdir(parents=True, exist_ok=True)
-    for name in ("accounts", "transactions", "labels", "police_requests"):
+    for name in ("accounts", "transactions", "labels", "police_requests", "taint"):
         frame: pd.DataFrame = getattr(result, name)
         frame.to_parquet(folder / f"{name}.parquet", compression="zstd", index=False)
 

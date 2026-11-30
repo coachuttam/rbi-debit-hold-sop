@@ -222,6 +222,15 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 3. In the simulated track, fusion raises look-alike false positives over rules, through a detector trained on simulated laundering transactions.
 4. The IBM-only track is the hardest and most honest test: the model finds about 4× the mules that rules do, at low precision.
 
+## ADR-035: Tracing ground truth in the simulator (30 Nov 2026)
+**Decision:** for Step 5 (component C), simulated track only (IBM has no police requests):
+- **Taint:** every victim credit starts a tainted "piece". Chain accounts (mules, beneficiaries, layers) keep pockets of pieces; each outflow takes pieces in a **random order**, recorded in `taint` (`txn_id, source_txn, amount`). A random order favours no allocation rule, so proportional, FIFO, LIFO and LIBR are judged against a convention none of them shares. An outflow never precedes the sender's last tainted inflow, even after jitter.
+- **Layering:** each beneficiary forwards 60–95% per hop through 1–5 new layer accounts (label mule, role `layer`). The last layer makes 2–6 payments of ₹500–5,000 to **genuine merchants and shops** that have their own payer traffic. Those are planted innocents at hop 5–10, terminal in the truth (their onward payments are their own money).
+- **Opening balances:** genuine accounts get declared monthly income × 0.5–3; chain accounts get ₹0–2,000.
+
+**Measured (seed 42, full size):** 128,186 rows, 22,975 taint rows, 135 police requests. Tainted transfers reach 528 shop and 28 merchant receipts.
+**Consequence:** the layering draws shift seeded streams and add layer mules, so detection reruns would not reproduce ADR-034. Detection stays frozen and is not rerun.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).

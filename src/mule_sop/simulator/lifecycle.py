@@ -15,7 +15,7 @@ import pandas as pd
 
 from mule_sop.schemas import Label
 from mule_sop.simulator.builder import AccountSpec, Builder, days, hours
-from mule_sop.simulator.params import AccountParams, MuleParams
+from mule_sop.simulator.params import AccountParams, LayeringParams, MuleParams
 
 
 @dataclass(frozen=True)
@@ -54,6 +54,7 @@ def _mule_spec(
         phone_id=shared[1] if use_shared else b.new_id("PH"),
         ring_id=ring_id,
         variant=variant,
+        opening_balance=b.uniform(mp.opening_balance),
     )
 
 
@@ -80,6 +81,7 @@ def _fan_in(
         b.add_account(AccountSpec(victim, Label.NORMAL, "victim", opened))
         amount = round(b.uniform(mp.fan_in_amount), 2)
         txn_id, ts = b.txn(first + span * b.rng.random(), victim, mule, amount, channel, True)
+        b.start_taint(txn_id, mule, amount, ts)
         credits.append(VictimCredit(ring_id, txn_id, victim, mule, amount, ts))
     return credits
 
@@ -100,7 +102,7 @@ def _slow_drain(
     offsets = sorted(b.rng.uniform(0, spread, n))
     for offset, part in zip(offsets, _split(b, total, n), strict=True):
         ben = bens[int(b.rng.integers(len(bens)))]
-        b.txn(last + hours(1) + days(float(offset)), mule, ben, part, "IMPS", True)
+        b.taint_txn(last + hours(1) + days(float(offset)), mule, ben, part, "IMPS")
 
 
 def inject_rings(
@@ -118,6 +120,7 @@ def inject_rings(
             opened = start - days(b.uniform(mp.quiet_period_days))
             spec = _mule_spec(b, ben, "beneficiary", ring_id, opened, shared, mp, ap, variant)
             b.add_account(spec)
+            b.beneficiaries.append((ben, ring_id, variant))
         members = [b.new_id("MULE") for _ in range(b.integer(mp.ring_size))]
         carry: tuple[float, pd.Timestamp] | None = None
         for i, mule in enumerate(members):
@@ -137,9 +140,41 @@ def inject_rings(
                 continue
             out_ts = last + hours(b.uniform(mp.pass_through_hours))
             if i + 1 < len(members) and b.rng.random() < mp.chain_prob:
-                _, ts = b.txn(out_ts, mule, members[i + 1], out_total, channel, True)
+                _, ts = b.taint_txn(out_ts, mule, members[i + 1], out_total, channel)
                 carry = (out_total, ts)
             else:
                 for ben, part in zip(bens, _split(b, out_total, len(bens)), strict=True):
-                    b.txn(out_ts, mule, ben, part, channel, True)
+                    b.taint_txn(out_ts, mule, ben, part, channel)
     return credits
+
+
+def add_layering(
+    b: Builder, lp: LayeringParams, mp: MuleParams, ap: AccountParams, merchants: list[str]
+) -> None:
+    """Beneficiaries move money on through new layer accounts, then spend small amounts
+    at genuine merchants (ADR-035). The merchants are terminal in the ground truth and
+    end up 5-10 hops from the victim with a mix of genuine and tainted funds.
+    """
+    if not merchants:
+        return
+    for ben, ring_id, variant in b.beneficiaries:
+        held = b.pocket_total(ben)
+        if held <= 0 or b.rng.random() >= lp.share:
+            continue
+        shared = (b.specs[ben].device_id or "", b.specs[ben].phone_id or "")
+        current, when = ben, b.pocket_ts[ben]
+        amount = held * b.uniform(lp.forward_share)
+        for _ in range(b.integer(lp.hops)):
+            layer = b.new_id("LAYER")
+            opened = when - days(b.uniform(mp.quiet_period_days))
+            b.add_account(_mule_spec(b, layer, "layer", ring_id, opened, shared, mp, ap, variant))
+            when = when + hours(b.uniform(lp.hop_delay_hours))
+            _, when = b.taint_txn(when, current, layer, amount, "IMPS")
+            current, amount = layer, amount * b.uniform(lp.forward_share)
+        for _ in range(b.integer(lp.merchant_payments)):
+            pay = min(b.uniform(lp.merchant_amount), b.pocket_total(current))
+            if pay < 1:
+                break
+            shop = merchants[int(b.rng.integers(len(merchants)))]
+            when = when + hours(b.uniform(lp.hop_delay_hours))
+            b.taint_txn(when, current, shop, pay, "UPI", track_dst=False)
