@@ -432,6 +432,21 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Memorisation:** GNN ROC-AUC is lower for mules with GNN training-period labels (0.732) than for those without (0.829). Precision@100 is 0.226 vs 0.290 and PR-AUC 0.104 vs 0.189 (each group against all non-mules). This shows no sign that familiar accounts inflate the GNN.
 - **Reading (not a result):** on the full set of mules, the GNN score separates mules about as well as behaviour at the top of the ranking and largely flags different mules. The null in the evaluation above is consistent with too little power at 11-14 mules per seed. A powered evaluation would need more mules or more score dates; that is the owner's call.
 
+**Powered evaluation: plan, pre-registered 1 Dec 2026, written before any run** (owner-approved):
+- **Why more seeds, not more dates:** each seed redraws the IBM sample and split, and test seeds share almost no mules (0-8% earlier), so each seed adds about 12 new mules at 0.2% prevalence. GNN scores already exist for every HI-Small account on 09-10 and 09-11, so no new Colab scoring is needed.
+- **Rejected:** extending GNN scoring to 09-12…09-17. HI-Small's tail after 09-10 is a few hundred payments a day. With `active_days` 1, only 24-230 accounts are active per seed on those dates, and almost all of them have laundering payments, so those dates are close to 100% mules. The 0.2% subsampling would keep about the same number of mules, so power would barely change and the tail dates would inflate recall for every arm.
+- **Rows:** IBM-track test rows on 09-10 and 09-11, mules subsampled to 0.2% of active rows as in the main evaluation (`subsample_mules`).
+- **Seeds:** tuning seeds 42-43 only; their only use was choosing w = 0.25, now fixed. Held-out test seeds 44-66 (23 seeds), never used for any choice.
+- **Arms** (each ranked per score date, as `flag()` does):
+  - **Baseline:** behaviour only (LightGBM log-odds).
+  - **(a):** fused + GNN = logit(fused) + 0.25·z(logit GNN max).
+  - **(b):** rank average = mean of the behaviour and GNN max percentile ranks within the score date. No tuning.
+  - **Context only (no claim):** fused without GNN, to separate the effect of fusion from the GNN's.
+- **Missing GNN score:** neutral (z = 0 in (a), percentile 0.5 in (b)). Coverage was 100% on these dates.
+- **Metrics:** recall and precision at 0.1%, 0.5% and 1% per seed, mean ± sd over the 23 test seeds, plus pooled recall over all (seed, mule) units.
+- **Claim rule:** a 95% percentile bootstrap interval for the pooled recall gain at 0.5%, (a) − baseline and (b) − baseline. Mule accounts are resampled with replacement (10,000 draws, bootstrap seed 0), clustered by account id, so a mule appearing in several seeds is drawn with all its (seed, mule) units. Flags on non-mules are held fixed. A gain is claimed for (a) or (b) only if its interval excludes 0. The two comparisons are judged separately, with no multiplicity correction, and this is stated with the results.
+- **False-positive side:** precision and flagged normal accounts are reported as context only. Normal accounts overlap across seeds (about 16% shared between seed sets earlier), so the false-positive side is correlated across seeds and is not independent evidence.
+
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
