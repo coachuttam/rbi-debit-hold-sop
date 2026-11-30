@@ -55,6 +55,7 @@ python -m mule_sop.simulator.run   # small local run on the capped HI-Small samp
 python -m mule_sop.detection.run   # train + evaluate detection (A + B) vs rules baseline
 python -m mule_sop.tracing.run     # fund tracing + hold calculator evaluation (C)
 python -m mule_sop.workflow.simulate   # 90-day SOP simulation (D, E, F, H)
+python -m mule_sop.reporting.str_eval  # referral packages + STR drafts on 20 cases (G; needs local Ollama)
 ```
 
 `aml-pipeline` is linked, not pip-installed (it has no `pyproject.toml`). `aml-gnn-transfer` is used only from Colab (`notebooks/gnn_mule_scores.ipynb`). GPU work runs on Google Colab. Data lives on Google Drive, not in this repo. See [docs/DATA.md](docs/DATA.md).

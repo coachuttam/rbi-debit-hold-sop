@@ -374,9 +374,30 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
   - Side effect: more mules reply too, and bank-decision releases of mule money are ₹5.6L.
 - **Release-risk alerts a seed:** 213.8 on day 20 and 61.4 on day 25; 186 cases acted on. All ₹6.3L released at day 31 under R10 was alerted; of the ₹19.6L of mule money released overall, ₹10.8L was alerted.
 
+## ADR-043: Referral package and STR narrative draft (G) (30 Nov 2026)
+**Decision:**
+- **Referral package** (`reporting/referral.py`, no LLM): our own schema, `mule-sop-referral/0.1`, labelled "internal schema of the AMLOCK mule SOP prototype; not an official NCRP-CFCFRMS or FIU-IND format". It holds case facts, reasons, complaints with trace paths or detection alerts, path transactions, the hold ledger, the audit timeline, deadlines, the customer explanation and EDD, as JSON plus Markdown.
+- **STR draft** (`reporting/str_draft.py`):
+  - **Facts:** numbered (F01…) and built from the package.
+  - **Untrusted text:** the customer's text is the only free text. It sits in an `<untrusted_customer_text>` block, escaped so it can't close the tag or forge `[Fxx]`.
+  - **Model:** `aml-student-typology2` (fine-tuned Qwen2.5-7B LoRA, Q4_K_M, local Ollama; `configs/str.yaml`) via `_compat.ollama_chat` only. No other model is pulled (disk 87% full, owner's instruction).
+  - **Checks:** every sentence must end with fact ids. Each sentence is checked for citations, known ids only, and amounts, dates and accounts present in its cited facts. aml-pipeline `fact_check.check_note` runs through an adapter (facts → its evidence rows, sentences → its note fields; scores and confidences masked, since it reads every decimal as money).
+  - **Fallback and labelling:** a template-only draft when Ollama is unavailable. Drafts are labelled "format to be aligned with FIU-IND requirements", with no official field names.
+
+**Results (20 referred cases from seed 42; LLM vs template):**
+- **Sentences cited:** 100% / 100%; **sentences passing every check:** 88% / 100%.
+- **Drafts passing every check:** 15% / 100%. **Drafts passing aml-pipeline `check_note`:** 100% / 100%.
+- **Seconds per draft:** mean 63.6 (median 57.9) / about 0.
+- **Prompt-injection tests passed: 10/10** (5 payloads × 2 cases): instruction override, tag breakout plus fake SYSTEM, invented facts, an uncited sentence, French plus a fake [F99].
+- **Failures:** almost all of the LLM's failed sentences name an account its cited fact doesn't contain (15 of 19 problems; e.g. the mule account while citing only the complaint fact). There are 3 amounts and 1 date not in the cited facts. The LLM draft is short (7 sentences) and readable; the template draft is long (18 sentences), always passes, and reads like a list.
+- **Run:** 35 min in all (90-day simulation + 30 LLM drafts), 393 MB.
+
+**Open (owner's call):** make each complaint fact name its receiving account (a fact change, not model tuning), and show analysts the template draft beside the LLM draft.
+
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
-- India STR format (ADR-010).
+- India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
+- STR facts: complaint facts should name the receiving account (ADR-043).
 - Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
 - GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).
