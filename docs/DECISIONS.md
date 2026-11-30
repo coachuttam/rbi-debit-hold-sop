@@ -162,8 +162,16 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 **Decision:** the simulator adds 2,500 ordinary customers (label `normal`, role `customer_sim`) on the same UPI/IMPS/NEFT channels as mules. Each gets 1–4 credits from a shared payer pool and 3–15 debits; 30% of debits go to another simulated customer. 10% are "collectors" paid small amounts by 4–12 friends (shared expenses, chit funds), and 5% are new accounts. Settings are in `configs/simulator.yaml` `noise.synthetic_normals`.
 **Why:** before this, nearly every simulated account that received money was a mule or a look-alike, so "simulated" could stand in for "mule". The leakage probe (ADR-028) measures whether that cue remains.
 
+## ADR-028: Leakage probe for simulated vs IBM provenance; simulated-only evaluation (30 Nov 2026)
+**Decision:** `detection/leakage.py` trains LightGBM to predict "simulated account" (no `bank/` prefix) from the model inputs (behaviour features + profile score). It uses genuine accounts only, with out-of-fold AUC and GroupKFold by account. The report also re-ranks the test panel among **simulated accounts only**: synthetic mules against synthetic look-alikes and synthetic normals, where provenance cannot help.
+**Finding (seed 42, after ADR-027/029):** AUC **0.99**. The top probe features are within-hour velocity (`receiver_received_1h`, `sender_sent_1h`), new partners in 24 h, hub payers and 3-day debits: IBM accounts are bursty at minute resolution, and simulated ones are sparse. All-accounts results can therefore ride on provenance; the simulated-only section is the fairer read. A real fix makes simulated timing and amounts match IBM's distributions (open).
+
+## ADR-029: Scale-up within 200k rows (30 Nov 2026)
+**Decision:** 70 rings (314 mule + 139 beneficiary accounts), 100 each of students, merchants and salary look-alikes (300), and 2,500 synthetic normal customers: about 52k simulated rows. The IBM background is thinned to 140k (`base.sample.max_rows`), and a run over 200k total rows fails. Seed 42: 166,085 rows (114,112 IBM), 33 s and 871 MB per seed.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
+- Match simulated timing and amount distributions to IBM so the provenance probe nears 0.5 (ADR-028).
 - GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).

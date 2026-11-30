@@ -12,6 +12,7 @@ base:
     hub_degree: 500              # counterparties with more txns than this are kept as endpoints but not expanded
     pool_size: 5000              # candidate seeds drawn of each kind before the greedy fill
     chunk_rows: 500000           # CSV rows per read (memory)
+    max_rows: 140000             # IBM background cap: leaves ~60k rows for simulated activity, total <= 200k (ADR-029)
 
 accounts:
   genuine_age_days: [365, 3650]  # existing customers opened 1-10 years before their first txn
@@ -27,7 +28,7 @@ accounts:
     retired:       {share: 0.15, income_median: 300000,  income_sigma: 0.5}
 
 mules:
-  n_rings: 40                    # rings in a laptop sample; enough for a 50% group split per variant (ADR-024)
+  n_rings: 70                    # ~315 mule + ~140 beneficiary accounts; >=300 synthetic mules (ADR-029)
   ring_size: [3, 6]              # mules per ring
   occupation_weights: {student: 0.5, homemaker: 0.3, salaried: 0.2}  # recruits are often low-income
   income_scale: 0.5              # mules' declared income is this x the occupation median (low declared income)
@@ -53,19 +54,19 @@ lookalikes:                      # genuine accounts with mule-like surface patte
   new_account_share: 0.45        # students and merchants that are new accounts (~30% of all look-alikes; salary stays old)
   new_open_days: [-14, 5]        # their opening day relative to the data start; activity starts after opening
   students:
-    count: 60                    # look-alike counts sized for per-occupation FP rates in the test half
+    count: 100                   # 300 look-alikes in all (ADR-029)
     family_senders: [1, 3]       # credits come from a few family accounts
     credits: [10, 40]            # many small credits
     credit_amount: [500, 5000]
     spend_share: [0.6, 0.95]     # most of it is spent, but slowly, in small debits
   merchants:
-    count: 60
+    count: 100
     payers: [30, 100]            # many distinct payers (high fan-in)
     payment_amount: [100, 3000]
     settle_every_days: 3         # sweep to a supplier every few days (fits a 10-day span)
     settle_share: [0.5, 0.8]
   salary:
-    count: 60
+    count: 100
     salary_amount: [30000, 150000]
     debits_per_month: [5, 15]    # one payday in the span; spending spread over the rest of it
     spend_share: [0.7, 1.0]

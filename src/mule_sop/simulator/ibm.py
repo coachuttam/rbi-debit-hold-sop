@@ -151,5 +151,6 @@ def graph_sample(
 def load_ibm_sample(settings: Settings, params: SampleParams, seed: int) -> pd.DataFrame:
     """The graph-aware local IBM sample in this project's transaction format."""
     laundering = laundering_accounts(settings.local_ibm_patterns)
-    frame = graph_sample(settings.local_ibm_csv, laundering, settings.local_max_rows, params, seed)
+    cap = min(settings.local_max_rows, params.max_rows or settings.local_max_rows)
+    frame = graph_sample(settings.local_ibm_csv, laundering, cap, params, seed)
     return to_transactions(frame)

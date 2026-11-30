@@ -33,6 +33,7 @@ class SampleParams(BaseModel):
     hub_degree: int = Field(default=500, gt=0)  # accounts with more txns are never expanded
     pool_size: int = Field(default=5_000, gt=0)  # candidate seeds of each kind
     chunk_rows: int = Field(default=500_000, gt=0)  # CSV rows read at a time
+    max_rows: int | None = Field(default=None, gt=0)  # IBM row cap below LOCAL_MAX_ROWS
 
 
 class BaseParams(BaseModel):
