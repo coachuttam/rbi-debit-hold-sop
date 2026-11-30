@@ -29,3 +29,11 @@ profile:                         # B: declared profile vs activity (ADR-020)
   # monthly income (business turnover is higher than salary). ASSUMPTIONS, tune later.
   allowance: {salaried: 1.5, self_employed: 3.0, student: 1.0, homemaker: 1.0, retired: 1.0}
   default_allowance: 1.5         # occupation missing or unknown
+
+panel:                           # who is scored each day (ADR-021)
+  active_days: 1                 # scored on day d if it had a txn in the N days before d
+
+split:                           # time AND group split; nothing from test groups is trained on (ADR-021)
+  train_days: 6                  # the first N score dates are train; later dates are test
+  test_group_share: 0.5          # share of groups (ring_id for rings, else the account) sent to test
+  holdout_variants: [slow_drain] # mule variants never trained on; test only, reported separately

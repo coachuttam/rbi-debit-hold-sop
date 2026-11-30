@@ -114,6 +114,15 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 **Decision:** `profile/check.py` compares as-of credits over 14 days, scaled to a month, with declared monthly income × an occupation allowance (salaried 1.5, self-employed 3, others 1; assumptions in `configs/detection.yaml`). The score is `1 - exp(-(excess - 1))` above the allowance, else 0. It writes one sentence, e.g. "Credits of 31,000 in the last 14 days are 6.2 times the declared monthly income (5,000) for a student." No income gives no claim.
 **Consequence:** students and homemakers with family transfers will score; evaluation reports look-alike false positives by occupation (fairness check).
 
+## ADR-021: Daily scoring panel; time AND group split; held-out variant (30 Nov 2026)
+**Decision:** `detection/dataset.py` builds one row per (account, score date) for accounts active in the day before; score dates are midnights 2–11 Sep on HI-Small.
+- **Split:** score dates 1–6 are train, later dates are test.
+- **Groups:** `ring_id` for ring members, the account otherwise. A seeded 50% of groups go to test, so no ring or account trains and tests.
+- **Hold-out:** `slow_drain` rings are always test.
+- **Features:** every numeric column except ids, labels and profile outputs, enforced by a test. The profile score enters through fusion, not the behaviour model.
+
+**Why:** a time split alone lets the same ring or account train and test; a group split alone lets later days inform earlier ones. A held-out variant measures generalisation to a typology the model has never seen.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).

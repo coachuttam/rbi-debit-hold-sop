@@ -30,6 +30,16 @@ class WindowSettings(BaseModel):
         )
 
 
+class PanelSettings(BaseModel):
+    active_days: float = Field(gt=0)
+
+
+class SplitSettings(BaseModel):
+    train_days: int = Field(gt=0)
+    test_group_share: float = Field(gt=0, lt=1)
+    holdout_variants: list[str]
+
+
 class DetectionParams(BaseModel):
     """All detection settings; see the YAML for the reason behind each."""
 
@@ -37,6 +47,8 @@ class DetectionParams(BaseModel):
     windows: WindowSettings
     reused: ReusedSettings
     profile: ProfileSettings
+    panel: PanelSettings
+    split: SplitSettings
 
 
 def load_detection_params(path: Path = Path("configs/detection.yaml")) -> DetectionParams:
