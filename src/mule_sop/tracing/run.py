@@ -1,8 +1,16 @@
 """Evaluate tracing + holds on the simulated track: `python -m mule_sop.tracing.run`.
 
-For each seed: simulate, build the ledger once, and for every police request trace
-with each allocation rule and the naive baseline, then score the proposals against the
-taint ground truth. Writes `$OUTPUT_DIR/tracing/report.md` and `metrics.json`.
+For each seed: simulate, build the ledger once, then trace every police request in
+three scenario sets (ADR-038):
+
+- main: each allocation rule and the naive baseline, traced when the bank receives
+  the request (simulated delay 2-72 h);
+- floors: the default rule at several `min_confidence` values (capture vs innocent);
+- delays: the default rule and the baseline with the request arriving 0 / 3 / 7 days
+  after the victim credit.
+
+Scores against the taint ground truth; writes `$OUTPUT_DIR/tracing/report.md` and
+`metrics.json`.
 """
 
 from __future__ import annotations
@@ -10,7 +18,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -29,64 +37,94 @@ from mule_sop.tracing.hold import (
     naive_holds,
 )
 from mule_sop.tracing.ledger import build_ledger
-from mule_sop.tracing.trace import naive_trace, trace
+from mule_sop.tracing.trace import Rule, naive_trace, trace
 
 BASELINE = "naive_baseline"
+CONFIG = Path("configs/tracing.yaml")
+
+
+Scenario = tuple[str, str, float, float | None]
+
+
+def _scenarios(p: TracingParams, ev: dict[str, Any]) -> list[Scenario]:
+    """(scenario, method, min_confidence, delay days or None = actual receipt time)."""
+    out: list[Scenario] = [("main", str(m), p.min_confidence, None) for m in [*p.rules, BASELINE]]
+    out += [(f"floor {f:g}", str(p.rule), float(f), None) for f in ev["floors"]]
+    for d in ev["delays_days"]:
+        out += [(f"day {d:g}", str(m), p.min_confidence, float(d)) for m in (p.rule, BASELINE)]
+    return out
 
 
 def run_seed(settings: Settings, p: TracingParams, seed: int) -> dict[str, Any]:
-    """All requests of one simulated seed, every rule and the baseline."""
+    """All requests of one simulated seed, every scenario."""
     t0 = time.time()
-    ev = load_yaml(Path("configs/tracing.yaml"))["evaluation"]
+    ev = load_yaml(CONFIG)["evaluation"]
     params = load_params(settings.simulator_file).model_copy(update={"seed": seed}, deep=True)
-    sim = simulate(
-        pd.DataFrame(columns=TXN_COLUMNS), params, pd.Timestamp(ev["start"]), float(ev["span_days"])
-    )
+    start, span = pd.Timestamp(ev["start"]), float(ev["span_days"])
+    sim = simulate(pd.DataFrame(columns=TXN_COLUMNS), params, start, span)
     if len(sim.transactions) > LOCAL_ROW_LIMIT:
         raise ValueError(f"{len(sim.transactions)} rows exceed {LOCAL_ROW_LIMIT}")
     ledger = build_ledger(sim.transactions, sim.accounts)
     events = taint_events(sim.taint, sim.transactions)
     labels = sim.labels.set_index("account_id")["label"]
+    roles = sim.labels.set_index("account_id")["role"]
     open_dates = dict(zip(sim.accounts["account_id"], sim.accounts["open_date"], strict=True))
     scope = hold_scope(settings.policy_file)
-    rows: dict[str, list[dict[str, Any]]] = {m: [] for m in [*p.rules, BASELINE]}
+    scenarios = _scenarios(p, ev)
+    rows: dict[tuple[str, str], list[dict[str, Any]]] = {(sc, m): [] for sc, m, _, _ in scenarios}
     example: list[HoldProposal] = []
     for req in sim.police_requests.to_dict("records"):
-        until = pd.Timestamp(str(req["received_ts"]))
         txn, request_id = str(req["txn_id"]), str(req["request_id"])
         reported = float(str(req["reported_amount"]))
-        own = true_taint(events, until, txn)
-        every = true_taint(events, until)
-        for rule in p.rules:
-            result = trace(ledger, txn, reported, until, p.trace_settings(rule))
-            holds = hold_proposals(result, ledger, open_dates, request_id, until, p, scope)
-            rows[rule].append({"request_id": request_id, **score_holds(holds, own, every, labels)})
-            if rule == p.rule and not example and len(holds) >= 3:
-                example = holds
-        reach = naive_trace(ledger, txn, until, p.baseline.max_hops)
-        holds = naive_holds(reach, ledger, reported, request_id, until)
-        rows[BASELINE].append({"request_id": request_id, **score_holds(holds, own, every, labels)})
+        truth: dict[pd.Timestamp, tuple[pd.Series, pd.Series]] = {}
+        for scenario, method, floor, delay in scenarios:
+            if delay is None:
+                until = pd.Timestamp(str(req["received_ts"]))
+            else:
+                until = pd.Timestamp(str(req["txn_ts"])) + pd.Timedelta(days=delay)
+            if until not in truth:
+                truth[until] = (true_taint(events, until, txn), true_taint(events, until))
+            own, every = truth[until]
+            if method == BASELINE:
+                reach = naive_trace(ledger, txn, until, p.baseline.max_hops)
+                holds = naive_holds(reach, ledger, reported, request_id, until, open_dates, p)
+                reached = set(reach)
+            else:
+                trace_settings = p.trace_settings(cast(Rule, method)).model_copy(
+                    update={"min_confidence": floor}
+                )
+                result = trace(ledger, txn, reported, until, trace_settings)
+                holds = hold_proposals(result, ledger, open_dates, request_id, until, p, scope)
+                reached = {a for a, t in result.accounts.items() if t.received > 0}
+                if scenario == "main" and method == p.rule and not example and len(holds) >= 3:
+                    example = holds
+            metrics = score_holds(holds, own, every, labels, roles, reached)
+            rows[(scenario, method)].append({"request_id": request_id, **metrics})
+    results: dict[str, dict[str, dict[str, float]]] = {}
+    for (scenario, method), per_request in rows.items():
+        results.setdefault(scenario, {})[method] = summarise(per_request)
     return {
         "seed": seed,
-        "results": {m: summarise(r) for m, r in rows.items()},
+        "results": results,
         "example": [h.model_dump() for h in example[:6]],
         "seconds": round(time.time() - t0),
         "rows": len(sim.transactions),
     }
 
 
-def _cell(values: list[float], pct: bool = False, money: bool = False) -> str:
-    v = np.array(values, dtype=float)
-    scale = 100.0 if pct else (1e-5 if money else 1.0)
-    unit = "%" if pct else ("L" if money else "")
-    mean, sd = v.mean() * scale, (v.std(ddof=1) * scale if len(v) > 1 else 0.0)
-    fmt = "{:,.1f}" if (pct or money) else "{:,.1f}"
-    prefix = "₹" if money else ""
-    return f"{prefix}{fmt.format(mean)}{unit} ± {fmt.format(sd)}{unit}"
+def _values(runs: list[dict[str, Any]], scenario: str, method: str, key: str) -> np.ndarray:
+    return np.array([r["results"][scenario][method][key] for r in runs], dtype=float)
+
+
+def _cell(v: np.ndarray, kind: str = "") -> str:
+    units = {"pct": (100.0, "%", ""), "money": (1e-5, "L", "₹")}
+    scale, unit, prefix = units.get(kind, (1.0, "", ""))
+    sd = v.std(ddof=1) * scale if len(v) > 1 else 0.0
+    return f"{prefix}{v.mean() * scale:,.1f}{unit} ± {sd:,.1f}{unit}"
 
 
 ROWS = [
-    ("tainted funds held ÷ tainted still in system", "capture", "pct"),
+    ("stolen money held ÷ still in system", "capture", "pct"),
     ("tainted funds still in system (sum over requests)", "tainted_in_system", "money"),
     ("tainted funds held", "tainted_held", "money"),
     ("innocent ₹ held", "innocent_inr_held", "money"),
@@ -95,51 +133,111 @@ ROWS = [
     ("innocent accounts held", "innocent_accounts_held", ""),
     ("... of which flagged likely innocent (review)", "innocent_flagged", ""),
     ("mule accounts wrongly flagged likely innocent", "mules_flagged_innocent", ""),
+    ("deep merchants reached by the trace", "deep_merchants_reached", ""),
+    ("deep merchants held", "deep_merchants_held", ""),
+]
+SHORT = [
+    "capture",
+    "innocent_inr_held",
+    "innocent_accounts_held",
+    "accounts_held",
+    "deep_merchants_reached",
+]
+
+
+def _table(
+    runs: list[dict[str, Any]], columns: list[tuple[str, str, str]], keys: list[str]
+) -> list[str]:
+    """Rows = metrics, columns = (header, scenario, method)."""
+    lines = ["| | " + " | ".join(c[0] for c in columns) + " |", "|---" * (len(columns) + 1) + "|"]
+    for label, key, kind in [r for r in ROWS if r[1] in keys]:
+        cells = [_cell(_values(runs, sc, m, key), kind) for _, sc, m in columns]
+        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def headline(runs: list[dict[str, Any]], p: TracingParams) -> str:
+    """The one-line summary: naive vs the default rule."""
+    naive_n = _values(runs, "main", BASELINE, "innocent_accounts_held").mean()
+    naive_inr = _values(runs, "main", BASELINE, "held_inr").mean()
+    rule_n = _values(runs, "main", p.rule, "innocent_accounts_held").mean()
+    rule_inr = _values(runs, "main", p.rule, "held_inr").mean()
+    capture = _values(runs, "main", p.rule, "capture").mean()
+    return (
+        f"Naive: {naive_n:.1f} innocent accounts, ₹{naive_inr / 1e5:.1f}L held; "
+        f"{p.rule.capitalize()}: {rule_n:.1f} innocent accounts, ₹{rule_inr / 1e5:.1f}L held, "
+        f"{capture:.1%} of stolen money still in system captured."
+    )
+
+
+CAVEATS = [
+    "Ground truth is the simulator's random-order taint (ADR-035): no allocation rule "
+    "matches it by construction; real tracing has no ground truth at all.",
+    "Each request is traced alone; holds from several complaints on one account are not "
+    "merged. Day 0 means the request arrives with the victim credit (money not yet moved).",
+    "Innocent ₹ held counts money beyond the account's true taint from all complaints; "
+    "other victims' money frozen under a complaint is not counted as innocent.",
+    "Genuine merchants are planted 5-10 hops deep with small tainted amounts (ADR-035); real "
+    "layering is messier. Data ends 10 days after the start, so day-7 traces of late credits "
+    "see little onward movement.",
+    "The default floor was picked on these same simulated seeds (ADR-038).",
+    "Holds are proposals only; a human approves every hold (ADR-003).",
 ]
 
 
 def report(runs: list[dict[str, Any]], p: TracingParams) -> str:
-    """Markdown: one table, methods as columns, mean ± sd over seeds; caveats; example."""
-    methods = [*p.rules, BASELINE]
+    """Markdown: headline, main table, floor trade-off, delay scenarios, caveats, example."""
+    ev = load_yaml(CONFIG)["evaluation"]
+    n_req = np.mean([r["results"]["main"][p.rule]["requests"] for r in runs])
     lines = [
         "# Fund tracing + hold calculator evaluation (simulated track, synthetic data)",
         "",
-        f"Seeds {[r['seed'] for r in runs]}; mean ± sd over seeds; sums over every police "
-        f"request (about {np.mean([r['results'][p.rule]['requests'] for r in runs]):.0f} per "
-        "seed), "
-        "each traced at the time the bank receives it.",
+        f"**{headline(runs, p)}**",
         "",
-        "| | " + " | ".join(methods) + " |",
-        "|---" * (len(methods) + 1) + "|",
+        f"Seeds {[r['seed'] for r in runs]}; mean ± sd over seeds; sums over every police "
+        f"request (about {n_req:.0f} per seed). Default rule `{p.rule}`, decay {p.decay} per "
+        f"hop, min_confidence {p.min_confidence}.",
+        "",
+        "## Rules vs naive baseline (traced when the bank receives the request, 2-72 h)",
+        "",
     ]
-    for label, key, kind in ROWS:
-        cells = [
-            _cell([r["results"][m][key] for r in runs], pct=kind == "pct", money=kind == "money")
-            for m in methods
-        ]
-        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+    main = [(str(m), "main", str(m)) for m in [*p.rules, BASELINE]]
+    lines += _table(runs, main, [r[1] for r in ROWS])
+    lines += ["", f"## Confidence floor trade-off ({p.rule}, decay {p.decay} per hop)", ""]
+    floors = [(f"min_confidence {f:g}", f"floor {f:g}", str(p.rule)) for f in ev["floors"]]
+    lines += _table(runs, floors, [*SHORT, "tainted_held", "held_inr"])
+    lines += ["", "## Request delay after the victim credit", ""]
+    delays = [
+        (f"{m} @ day {d:g}", f"day {d:g}", str(m))
+        for d in ev["delays_days"]
+        for m in (p.rule, BASELINE)
+    ]
+    lines += _table(
+        runs, delays, [*SHORT, "held_inr", "innocent_flagged", "mules_flagged_innocent"]
+    )
+    caught = _values(runs, "main", BASELINE, "innocent_flagged")
+    innocent = _values(runs, "main", BASELINE, "innocent_accounts_held")
+    wrong = _values(runs, "main", BASELINE, "mules_flagged_innocent")
+    share_caught = float(caught.sum()) / max(float(innocent.sum()), 1.0)
     lines += [
+        "",
+        "## Likely-innocent flag on the naive baseline's holds",
+        "",
+        f"- innocent accounts the baseline held: {_cell(innocent)}; flagged likely innocent: "
+        f"{_cell(caught)} ({share_caught:.0%} over all seeds)",
+        f"- mule accounts the flag wrongly marks likely innocent: {_cell(wrong)}",
         "",
         "## Caveats",
         "",
-        "- Ground truth is the simulator's random-order taint (ADR-035): no allocation rule "
-        "matches it by construction; real tracing has no ground truth at all.",
-        "- Each request is traced alone at its own receipt time; holds from several complaints "
-        "on one account are not merged here.",
-        "- Innocent ₹ held counts money beyond the account's true taint from all complaints; "
-        "other victims' money frozen under a complaint is not counted as innocent.",
-        "- Genuine merchants are planted 5-10 hops deep with small tainted amounts (ADR-035); "
-        "real layering is messier.",
-        "- Holds are proposals only; a human approves every hold (ADR-003).",
+        *[f"- {c}" for c in CAVEATS],
         "",
         f"## Example proposals ({p.rule}, seed {runs[0]['seed']}, one request)",
         "",
     ]
     for h in runs[0]["example"]:
         flag = " **[review first]**" if h["likely_innocent"] else ""
-        lines.append(
-            f"- `{h['account_id']}` hold ₹{h['amount']:,.0f}{flag}: " + " ".join(h["reasons"])
-        )
+        reasons = " ".join(h["reasons"])
+        lines.append(f"- `{h['account_id']}` hold ₹{h['amount']:,.0f}{flag}: {reasons}")
     lines += ["", "## Runs", ""]
     lines += [f"- seed {r['seed']}: {r['rows']} rows, {r['seconds']} s" for r in runs]
     return "\n".join(lines) + "\n"
@@ -149,14 +247,13 @@ def main() -> None:
     """Every seed in `evaluation.seeds`; writes report.md and metrics.json."""
     settings = Settings()
     p = load_tracing_params()
-    seeds = load_yaml(Path("configs/tracing.yaml"))["evaluation"]["seeds"]
+    seeds = load_yaml(CONFIG)["evaluation"]["seeds"]
     runs = [run_seed(settings, p, int(s)) for s in seeds]
     folder = Path(settings.output_dir) / "tracing"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "report.md").write_text(report(runs, p))
-    (folder / "metrics.json").write_text(
-        json.dumps({str(r["seed"]): r["results"] for r in runs}, indent=1)
-    )
+    metrics = {str(r["seed"]): r["results"] for r in runs}
+    (folder / "metrics.json").write_text(json.dumps(metrics, indent=1))
     print((folder / "report.md").read_text())
 
 

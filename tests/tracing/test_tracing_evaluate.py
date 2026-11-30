@@ -41,7 +41,11 @@ def test_score_holds_splits_tainted_and_innocent() -> None:
         HoldProposal(account_id="SHOP", amount=800.0, trace_path=["M", "SHOP"], confidence=0.5,
                      reasons=[], likely_innocent=True),
     ]  # fmt: skip
-    m = score_holds(holds, true_taint(e, until, "V1"), true_taint(e, until), labels)
+    roles = pd.Series({"M": "mule", "SHOP": "shop"})
+    m = score_holds(
+        holds, true_taint(e, until, "V1"), true_taint(e, until), labels, roles, {"M", "SHOP"}
+    )
+    assert m["deep_merchants_reached"] == 1 and m["deep_merchants_held"] == 1
     assert m["tainted_in_system"] == 1000.0 and m["tainted_held"] == 1000.0  # 700 + 300
     assert m["innocent_inr_held"] == 500.0  # SHOP: 800 - 300; M's extra 300 is V2's money
     assert m["innocent_accounts_held"] == 1 and m["innocent_flagged"] == 1

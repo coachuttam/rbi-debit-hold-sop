@@ -157,24 +157,38 @@ def hold_proposals(
 
 
 def naive_holds(
-    reached: dict[str, int], ledger: Ledger, reported: float, request_id: str, until: pd.Timestamp
+    reached: dict[str, tuple[int, int]],
+    ledger: Ledger,
+    reported: float,
+    request_id: str,
+    until: pd.Timestamp,
+    open_dates: dict[str, pd.Timestamp],
+    s: TracingParams,
 ) -> list[HoldProposal]:
-    """Baseline: hold the full disputed amount (up to the balance) wherever it reached."""
+    """Baseline: hold the full disputed amount (up to the balance) wherever it reached.
+
+    The likely-innocent flag is scored here too (ADR-038), taking the transfer that
+    reached the account as its "traced" money.
+    """
     out = []
-    for account, hops in reached.items():
+    for account, (hops, row) in reached.items():
         balance = max(ledger.balance_at(account, until), 0.0)
         amount = round(min(reported, balance), 2)
-        if amount > 0:
-            out.append(
-                HoldProposal(
-                    account_id=account,
-                    amount=amount,
-                    trace_path=[account],
-                    confidence=1.0,
-                    reasons=[
-                        f"Naive baseline: {inr(amount)} held, {hops} hops from complaint "
-                        f"{request_id}."
-                    ],
-                )  # fmt: skip
-            )
+        if amount <= 0:
+            continue
+        arrived = Traced(received=float(ledger.amount[row]), first_row=row)
+        flag, why = likely_innocent(
+            arrived, account, ledger, open_dates.get(account), until, s.likely_innocent
+        )
+        reasons = [f"Naive baseline: {inr(amount)} held, {hops} hops from complaint {request_id}."]
+        out.append(
+            HoldProposal(
+                account_id=account,
+                amount=amount,
+                trace_path=[account],
+                confidence=1.0,
+                reasons=[*reasons, why] if flag else reasons,
+                likely_innocent=flag,
+            )  # fmt: skip
+        )
     return out

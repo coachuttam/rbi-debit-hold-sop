@@ -74,7 +74,8 @@ def test_confidence_decays_per_hop_and_with_share() -> None:
     assert r.accounts["O"].confidence == pytest.approx(0.85**2)
     assert r.accounts["O"].hops == 3 and r.accounts["O"].path == ["M", "N", "O"]
     mixed = trace(ledger(SPLIT, {"M": 1000.0}), "T000", 1000.0, END, settings())
-    assert mixed.accounts["A"].confidence == pytest.approx(0.85 * 0.5)  # half the funds traced
+    assert mixed.accounts["A"].confidence == pytest.approx(0.85)  # decay only (ADR-038)
+    assert mixed.accounts["A"].amount == pytest.approx(300.0)  # the amount carries the share
 
 
 OLD_MONEY = [(1, "V", "M", 1000.0), (2, "M", "A", 1000.0), (3, "M", "B", 1000.0)]
@@ -123,4 +124,5 @@ def test_stop_conditions_count_as_stopped() -> None:
 def test_naive_trace_reaches_every_onward_account() -> None:
     rows = [*SPLIT, (4, "A", "SHOP", 10.0), (0.5, "M", "BEFORE", 1.0)]
     reach = naive_trace(ledger(rows, {"M": 5.0}), "T000", END, max_hops=10)
-    assert reach == {"M": 1, "A": 2, "B": 2, "SHOP": 3}
+    assert {k: v[0] for k, v in reach.items()} == {"M": 1, "A": 2, "B": 2, "SHOP": 3}
+    assert reach["SHOP"][1] == 4  # row of the transfer that reached it

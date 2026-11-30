@@ -21,3 +21,5 @@ evaluation:                      # simulated track only: IBM has no police reque
   start: "2022-09-01"
   span_days: 10
   seeds: [42, 43, 44, 45, 46]
+  floors: [0.5, 0.3, 0.2, 0.05]  # min_confidence values for the capture vs innocent-held trade-off (ADR-038)
+  delays_days: [0, 3, 7]         # police request arrives this long after the victim credit (ADR-038)

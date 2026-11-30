@@ -39,11 +39,25 @@ def true_taint(events: pd.DataFrame, until: pd.Timestamp, source: str | None = N
     return held[held > 0.005]
 
 
+DEEP_ROLES = ("merchant", "shop")  # planted genuine endpoints of layering (ADR-035)
+
+
 def score_holds(
-    holds: list[HoldProposal], own: pd.Series, every: pd.Series, labels: pd.Series
+    holds: list[HoldProposal],
+    own: pd.Series,
+    every: pd.Series,
+    labels: pd.Series,
+    roles: pd.Series | None = None,
+    reached: set[str] | None = None,
 ) -> dict[str, float]:
-    """Metrics for one request's proposals."""
+    """Metrics for one request's proposals (+ deep merchants reached by the trace)."""
+    roles = roles if roles is not None else pd.Series(dtype=str)
+    reached = reached or set()
     out = {
+        "deep_merchants_reached": float(sum(roles.get(a) in DEEP_ROLES for a in reached)),
+        "deep_merchants_held": float(
+            sum(roles.get(h.account_id) in DEEP_ROLES for h in holds if h.amount > 0)
+        ),
         "tainted_in_system": float(own.sum()),
         "tainted_held": 0.0,
         "innocent_inr_held": 0.0,

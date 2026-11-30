@@ -75,9 +75,11 @@ def test_old_busy_merchant_is_flagged_likely_innocent() -> None:
 def test_naive_baseline_holds_full_amount_wherever_found() -> None:
     lg = build(ROWS, OPENING)
     reach = naive_trace(lg, "T000", at(10), P.baseline.max_hops)
-    holds = {h.account_id: h.amount for h in naive_holds(reach, lg, 500_000.0, "R", at(10))}
-    assert holds["SHOP"] == 500_000.0  # a busy innocent shop loses the full disputed amount
-    assert holds["L"] == 300_000.0  # capped at the balance
+    proposals = {h.account_id: h for h in naive_holds(reach, lg, 500_000.0, "R", at(10), OPEN, P)}
+    assert proposals["SHOP"].amount == 500_000.0  # a busy innocent shop loses the full amount
+    assert proposals["L"].amount == 300_000.0  # capped at the balance
+    assert proposals["SHOP"].likely_innocent  # the flag catches it (old, steady, 20k of 420k)
+    assert not proposals["L"].likely_innocent
 
 
 def test_scope_comes_from_policy() -> None:

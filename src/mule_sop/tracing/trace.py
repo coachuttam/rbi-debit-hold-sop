@@ -10,8 +10,8 @@ holds traced money, in time order up to the trace time:
     credits); the debit takes the oldest / newest first;
   - lowest_intermediate_balance: traced money only leaves when the balance falls
     below it;
-- the receiver's confidence = sender confidence x decay x traced share of the
-  sender's funds; hops + 1;
+- the receiver's confidence = sender confidence x decay (per hop only; the amount
+  already shrinks by the traced share under proportional, ADR-038); hops + 1;
 - the money is not followed further when its confidence < min_confidence, hops >
   max_hops or amount < min_amount (it is counted as `stopped`).
 
@@ -145,7 +145,7 @@ def trace(
             confidence = sender.confidence
             out, share = _outflow(sender, ledger, row, s.rule)
             hops = sender.hops + 1
-            new_confidence = confidence * s.decay * share
+            new_confidence = confidence * s.decay
             follow = (
                 out >= s.min_amount and new_confidence >= s.min_confidence and hops <= s.max_hops
             )
@@ -177,12 +177,16 @@ def trace(
 
 def naive_trace(
     ledger: Ledger, start_txn: str, until: pd.Timestamp, max_hops: int
-) -> dict[str, int]:
-    """Baseline reach: every onward transfer after arrival, any amount (account -> hops)."""
+) -> dict[str, tuple[int, int]]:
+    """Baseline reach: every onward transfer after arrival, any amount.
+
+    Returns account -> (fewest hops, row of the first transfer that reached it).
+    """
     start = ledger.position[start_txn]
     limit = int(until.value)
-    reached = {str(ledger.dst[start]): 1}
-    frontier = [(start, str(ledger.dst[start]), 1)]
+    first = str(ledger.dst[start])
+    reached = {first: (1, start)}
+    frontier = [(start, first, 1)]
     while frontier:
         arrived, account, hops = frontier.pop()
         if hops >= max_hops:
@@ -190,7 +194,7 @@ def naive_trace(
         for r in ledger.rows_of.get(account, []):
             if r > arrived and ledger.ts[r] <= limit and str(ledger.src[r]) == account:
                 nxt = str(ledger.dst[r])
-                if nxt not in reached or reached[nxt] > hops + 1:
-                    reached[nxt] = hops + 1
+                if nxt not in reached or reached[nxt][0] > hops + 1:
+                    reached[nxt] = (hops + 1, min(int(r), reached.get(nxt, (0, int(r)))[1]))
                     frontier.append((int(r), nxt, hops + 1))
     return reached
