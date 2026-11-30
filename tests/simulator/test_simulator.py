@@ -38,6 +38,9 @@ def small_params() -> SimulatorParams:
     params.lookalikes.merchants.count = 3
     params.lookalikes.salary.count = 3
     params.noise.dormant_then_active.count = 2
+    params.noise.synthetic_normals.count = 60
+    params.noise.synthetic_normals.counterparties = 20
+    params.noise.synthetic_normals.collector_share = 0.2
     return params
 
 
@@ -156,3 +159,14 @@ def test_range_must_be_ordered() -> None:
     raw["mules"]["ring_size"] = (6, 3)
     with pytest.raises(ValidationError):
         SimulatorParams.model_validate(raw)
+
+
+def test_synthetic_normals_use_mule_channels_and_some_collect(result: SimResult) -> None:
+    labels = result.labels.set_index("account_id")
+    customers = labels.index[labels["role"] == "customer_sim"]
+    assert len(customers) > 50 and (labels.loc[customers, "label"] == "normal").all()
+    t = result.transactions
+    theirs = t[t["to_acct"].isin(customers) | t["from_acct"].isin(customers)]
+    assert set(theirs["channel"]) == {"UPI", "IMPS", "NEFT"}
+    senders = theirs.groupby("to_acct")["from_acct"].nunique()
+    assert (senders.reindex(customers).fillna(0) >= 4).any()  # collectors: many senders

@@ -22,6 +22,7 @@ from mule_sop.simulator.lookalikes import (
     add_merchants,
     add_salary,
     add_students,
+    add_synthetic_normals,
 )
 from mule_sop.simulator.params import SimulatorParams, load_params
 from mule_sop.simulator.police import police_requests
@@ -66,6 +67,7 @@ def simulate(
     add_merchants(b, params.lookalikes, params.accounts, start, span_days)
     add_salary(b, params.lookalikes, params.accounts, start, span_days)
     add_dormant_then_active(b, params.noise.dormant_then_active, params.accounts, start, span_days)
+    add_synthetic_normals(b, params.noise.synthetic_normals, params.accounts, start, span_days)
     requests = police_requests(b, params.police, credits)
     parts = [frame for frame in (base[TXN_COLUMNS], b.transactions()) if not frame.empty]
     txns = pd.concat(parts, ignore_index=True)

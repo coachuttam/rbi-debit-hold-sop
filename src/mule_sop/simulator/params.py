@@ -110,9 +110,26 @@ class DormantParams(BaseModel):
     credit_amount: Range
 
 
+class SyntheticNormalParams(BaseModel):
+    """Ordinary simulated customers on the same channels as mules (ADR-027)."""
+
+    count: int = Field(ge=0)
+    new_share: Share  # opened 0-30 days before the data start, like new base customers
+    credits: Range  # salary / family / transfer credits in the span
+    credit_amount: Range
+    debits: Range  # spending and transfers out in the span
+    debit_amount: Range
+    p2p_share: Share  # share of debits that go to another simulated customer
+    collector_share: Share  # customers who collect small amounts from several friends
+    collect_from: Range  # how many friends pay a collector
+    collect_amount: Range
+    counterparties: int = Field(gt=0)  # pool of shops and payers shared by all customers
+
+
 class NoiseParams(BaseModel):
     jitter_minutes: float = Field(ge=0)
     dormant_then_active: DormantParams
+    synthetic_normals: SyntheticNormalParams
 
 
 class PoliceParams(BaseModel):

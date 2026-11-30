@@ -11,7 +11,12 @@ import pandas as pd
 
 from mule_sop.schemas import Label
 from mule_sop.simulator.builder import AccountSpec, Builder, days
-from mule_sop.simulator.params import AccountParams, DormantParams, LookalikeParams
+from mule_sop.simulator.params import (
+    AccountParams,
+    DormantParams,
+    LookalikeParams,
+    SyntheticNormalParams,
+)
 
 
 def _genuine(b: Builder, prefix: str, role: str, opened: pd.Timestamp, label: Label) -> str:
@@ -123,3 +128,52 @@ def add_dormant_then_active(
         for _ in range(b.integer(dp.burst_credits)):
             when = start + days(b.rng.uniform(0, span_days))
             b.txn(when, sender, account, b.uniform(dp.credit_amount), "IMPS")
+
+
+def add_synthetic_normals(
+    b: Builder, sp: SyntheticNormalParams, ap: AccountParams, start: pd.Timestamp, span_days: float
+) -> None:
+    """Ordinary simulated customers: credits in, spending and transfers out, same channels.
+
+    Some collect small amounts from several friends, so "many senders" is not mule-only.
+    """
+    end, channels = start + days(span_days), ["UPI", "IMPS", "NEFT"]
+
+    def channel() -> str:
+        return channels[int(b.rng.integers(len(channels)))]
+
+    pool = [
+        _genuine(b, "SHOP", "shop", _old(b, ap, start), Label.NORMAL)
+        for _ in range(sp.counterparties)
+    ]
+    payers = [
+        _genuine(b, "PAYR", "payer", _old(b, ap, start), Label.NORMAL)
+        for _ in range(sp.counterparties)
+    ]
+    customers = []
+    for _ in range(sp.count):
+        new = b.rng.random() < sp.new_share
+        opened = (start - days(b.rng.uniform(0, 30))).normalize() if new else _old(b, ap, start)
+        customers.append(_genuine(b, "CUS", "customer_sim", opened, Label.NORMAL))
+    for customer in customers:
+        for _ in range(b.integer(sp.credits)):
+            payer = payers[int(b.rng.integers(len(payers)))]
+            b.txn(_between(b, start, end), payer, customer, b.uniform(sp.credit_amount), channel())
+        if b.rng.random() < sp.collector_share:
+            friends = [
+                customers[int(i)]
+                for i in b.rng.integers(len(customers), size=b.integer(sp.collect_from))
+            ]
+            for friend in friends:
+                b.txn(
+                    _between(b, start, end), friend, customer, b.uniform(sp.collect_amount), "UPI"
+                )
+        for _ in range(b.integer(sp.debits)):
+            to_person = b.rng.random() < sp.p2p_share
+            payee = (customers if to_person else pool)[
+                int(b.rng.integers(len(customers if to_person else pool)))
+            ]
+            if payee != customer:
+                b.txn(
+                    _between(b, start, end), customer, payee, b.uniform(sp.debit_amount), channel()
+                )

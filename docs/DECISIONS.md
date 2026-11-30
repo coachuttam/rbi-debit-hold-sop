@@ -158,6 +158,10 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 **Decision:** evaluation adds precision (flagged mule accounts / flagged accounts), flags per day, active accounts and active mules per day, and absolute flagged/total counts per group: synthetic fast, synthetic slow_drain, IBM mules, look-alikes, synthetic normal and IBM normal. `report.md` leads with **median days from first credit to flag**, then recall and precision. `python -m mule_sop.detection.run` repeats everything for each seed in `evaluation.seeds` (sample, simulator and split all redrawn) and reports mean ± sd. A run over 200k rows fails.
 **Finding (seed 42, before scaling):** a test day had about 203 active mule accounts against 27 flags (0.5% of 5,354 active). Mules were 3.8% of active accounts, so a good ranking spends the whole budget on mules. Zero normal false positives and 100% precision mostly reflect that unrealistic prevalence, not a clean model; the report states this next to the numbers.
 
+## ADR-027: Synthetic normal customers (30 Nov 2026)
+**Decision:** the simulator adds 2,500 ordinary customers (label `normal`, role `customer_sim`) on the same UPI/IMPS/NEFT channels as mules. Each gets 1–4 credits from a shared payer pool and 3–15 debits; 30% of debits go to another simulated customer. 10% are "collectors" paid small amounts by 4–12 friends (shared expenses, chit funds), and 5% are new accounts. Settings are in `configs/simulator.yaml` `noise.synthetic_normals`.
+**Why:** before this, nearly every simulated account that received money was a mule or a look-alike, so "simulated" could stand in for "mule". The leakage probe (ADR-028) measures whether that cue remains.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
