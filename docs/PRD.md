@@ -1,0 +1,102 @@
+# PRD: AMLOCK Mule SOP Module
+
+**Owner:** Uttam Kumar · **Status:** prototype · **Updated:** 30 Nov 2026
+**Live version:** https://claude.ai/artifact/Qwaac4LLU7zXQ5iDu2r9RV (this file mirrors it for the repo)
+
+## 1. Summary
+
+An add-on to Azentio AMLOCK that turns a mule alert into a debit hold the bank can defend to a regulator. It is built for the RBI's final directions on suspected money mule accounts (issued 27 Nov 2026, effective 1 Jul 2027).
+
+Banks must identify highly suspicious transactions and accounts using objective parameters, place holds only with a high degree of suspicion and higher-level approval, avoid mechanical account-level holds, and follow fixed deadlines (7-day explanation, 7-day decision, day-31 release after police referral). Detection tools such as RBI's MuleHunter.AI score accounts; their public material doesn't describe running this response.
+
+**Pitch:** MuleHunter gives a score. This module turns the score into a lawful, explainable, auditable action without freezing innocent customers.
+
+## 2. Problem
+
+- **Scale:** about 4.5 lakh mule accounts frozen in one year (Business Standard, Nov 2024, citing I4C). A 2024 report put mule-opened accounts at 0.5–1% of new accounts.
+- **New legal clock:** the RBI directions set deadlines for every hold (see [REGULATORY.md](REGULATORY.md)).
+- **Over-tracing:** automated CFCFRMS tracing can hold genuine funds deep in the trail. LiveLaw reports a ₹13.5 lakh hold at layers 9–10 that included a client advance. Clari5 reports cash-out usually happens between the 2nd and 5th account.
+- **Middle East:** SAMA, QCB and CBUAE are tightening fraud and mule controls. MuleHunter is India-only.
+
+## 3. Goals and non-goals
+
+**Goals**
+1. Compliance with the RBI SOP by 1 Jul 2027, with every deadline tracked.
+2. Hold only the amount traced to fraud, with a reason for every rupee.
+3. An explanation for every flag; referral and STR drafts for analysts.
+4. Accept any detection source (MuleHunter, Clari5, AMLOCK rules, own models).
+5. Other countries by configuration only.
+
+**Non-goals:** replacing detection vendors; behavioural biometrics; NBFCs (no direction found); automatic holds without human approval.
+
+## 4. Users
+
+| User | Needs |
+| --- | --- |
+| Fraud/mule analyst | Ranked queue, reasons, suggested hold amount |
+| Approver (senior officer) | Approve or reject holds with evidence |
+| Compliance officer | Policy settings, deadlines, referrals, STRs, audit |
+| Nodal/grievance officer | Complaints resolved within 30 days |
+| Customer | Clear notice: reason, release process, contact |
+| Auditor/regulator | Proof each hold followed the SOP |
+
+## 5. Main workflow
+
+1. A credit arrives; A + B + links to reported accounts produce a score with reasons.
+2. Above threshold, a case opens with a suggested hold amount from C.
+3. Approver signs off (maker-checker). Hold placed in core banking (amount by default). Customer notified promptly.
+4. 7-day explanation window.
+5. Within 7 days of the explanation: release, or continue and refer to police. No reply: continue and refer.
+6. After referral: enhanced due diligence. No police direction in 30 days and EDD satisfactory → release on day 31.
+7. Every step logged; records kept 5 years.
+
+**Second workflow:** an incoming CFCFRMS police request. C traces the funds and flags likely-innocent accounts deep in the trail for review.
+
+## 6. Requirements
+
+| ID | Component | Priority |
+| --- | --- | --- |
+| A | Detection layer: onboarding, behaviour, GNN and external scores, with reasons | P0 |
+| B | Profile check: activity vs declared income/occupation | P0 |
+| C | Fund tracing + hold calculator: hop-by-hop, confidence decay, hold per account | P0 |
+| D | SOP workflow engine: states and timers, per-country config | P0 |
+| E | Notification generator | P1 (screen) |
+| F | Case log and audit, 5-year retention | P1 (screen) |
+| G | Referral + STR draft (local LLM, evidence citations) | P0 |
+| H | Grievance tracker (30 days) | P2 (screen) |
+
+Rules for all components: maker-checker approval; explanations on every flag; regulatory values in config; data stays on-prem.
+
+## 7. Success metrics (demo)
+
+| Metric | Target |
+| --- | --- |
+| SOP deadlines missed | 0 in a simulated 90-day run |
+| Funds left usable vs whole-account freeze | Reported |
+| Innocent accounts held (simulated look-alikes) | Lower than a naive "trace every hop" baseline |
+| Median days from opening to flag | Lower than a rules-only baseline |
+| STR draft time | Under 1 minute |
+| Flags and holds with written reasons | 100% |
+
+## 8. Competition
+
+| Player | Gap this module fills |
+| --- | --- |
+| MuleHunter.AI (RBIH) | Public material describes detection only; used here as an input |
+| Clari5 (Perfios) | Closest competitor; separate platform banks must connect to core banking |
+| Cashfree Mule Sentinel | Account-opening gate only |
+| BioCatch, Feedzai, Group-IB, Bureau | Signals; taken as inputs |
+| AMLOCK Fraud (today) | No mule-specific features or SOP workflow found publicly |
+
+## 9. Build plan (4 weeks, from 30 Nov 2026)
+
+1. Simulator; retrain existing GNN on mule labels; BAF onboarding model.
+2. Profile check (B); fund tracing + hold calculator (C).
+3. SOP workflow engine (D); referral/STR templates on existing LLM (G).
+4. Dashboard; evaluation against baselines; demo story.
+
+CEO meeting follows the working demo.
+
+## 10. Risks and open questions
+
+See the live PRD. Key items: build from the official RBI text, not summaries; avoid wrong holds; many Indian banks use other core systems (API integration); synthetic data realism; ask Azentio about Kastle/iMAL hold APIs and any existing CFCFRMS integration.

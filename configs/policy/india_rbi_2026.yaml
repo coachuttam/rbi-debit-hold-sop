@@ -1,0 +1,45 @@
+# Policy profile: India, RBI amendment directions on suspected money mule accounts
+# Issued 27 Nov 2026, effective 1 Jul 2027. Rule IDs (R1..R14) refer to docs/REGULATORY.md.
+# Values marked VERIFY must be checked against the official RBI PDF before use.
+
+profile: india_rbi_2026
+effective_from: 2027-07-01
+applies_to: [commercial_bank, local_area_bank, urban_cooperative_bank, payments_bank]
+
+detection:
+  min_transaction_amount_inr: 0        # final text sets no threshold (draft had 1000); bank policy may add one
+  alert_score_threshold: 0.80          # bank's own choice; tune on validation data
+
+approval:                              # R2
+  min_level: senior_officer            # "appropriately higher level"; bank defines the role
+  maker_checker: true                  # proposer cannot approve
+
+hold:                                  # R3
+  default_scope: amount
+  account_level_requires_second_approver: true
+  account_level_requires_reason: true
+
+notice:                                # R4
+  digital_when_contact_on_record: immediate
+  physical_deadline: end_of_next_working_day
+  must_include: [reasons, removal_process, officer_contact, explanation_request]
+
+timers:                                # R5, R6, R10 (calendar days)
+  explanation_days: 7
+  explanation_starts_from: hold        # VERIFY: 'hold' vs 'notice' (see REGULATORY.md open point)
+  decision_days: 7
+  police_window_days: 30               # release on day 31 if no direction and EDD satisfactory
+  on_no_reply: refer_to_police         # R7
+  on_release_blocked: inoperative_account_rules   # R10
+
+referral:                              # R8
+  channel: ncrp_cfcfrms
+  fallback: branch_jurisdiction_police
+
+records:                               # R12
+  retention_years: 5
+  retention_starts_from: hold_date
+
+grievance:                             # R13
+  resolution_days: 30
+  acknowledge: on_receipt
