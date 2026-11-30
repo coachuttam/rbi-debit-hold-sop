@@ -10,3 +10,15 @@ windows:
   big_credit: 10000              # "first big credit" threshold, base-data units
   round_unit: 1000               # an amount divisible by this counts as round
   night_hours: [0, 6]            # [start, end) hour
+
+reused:                          # aml-pipeline features via _compat (ADR-019)
+  # Per-transaction, past-only; an account takes the values of its last txn before the
+  # score date. Format/currency/cross-bank flags are left out: synthetic rows use Indian
+  # channels and IBM rows do not, so they would reveal which rows are synthetic.
+  sender_columns: [sender_sent_1h, sender_sent_24h, sender_sent_7d, sender_out_degree,
+                   sender_in_degree, sender_in_out_ratio, sender_new_partners_24h, sender_new_partners_7d]
+  receiver_columns: [receiver_received_1h, receiver_received_24h, receiver_received_7d,
+                     receiver_in_degree, receiver_out_degree, receiver_new_senders_24h, receiver_new_senders_7d]
+  hub_window_days: 3             # typology_rules hub / fan-in over the trailing 3 days
+  hub_min_payers: 5              # payers that make a hub (gathers from)
+  hub_min_payees: 3              # payees that make a hub (scatters to); RuleSettings.min_degree

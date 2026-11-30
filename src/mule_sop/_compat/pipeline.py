@@ -11,6 +11,10 @@ Reused (aml-pipeline paths):
 - src/evidence_flow.py   `flow_selection`: onward/backward money-flow rows (evidence subgraph)
 - src/gnn_scores.py      `GnnScores`, `load_gnn_scores`, `second_opinion_text`
 - src/ground_truth.py    `read_patterns`: IBM laundering-pattern file -> transaction keys
+- src/features_base.py   `build_features`, `add_account_codes`: velocity, degree, in/out
+- src/features_extra.py  `build_extra_features`: per-txn new-partner counts
+- src/typology_rules.py  `RuleSettings`, `is_hub`, `payers`, `payees`: hub / fan-in rule
+- src/reasons.py         `reason_text`, `strength_label`: SHAP reason -> plain sentence
 """
 
 from __future__ import annotations
@@ -22,6 +26,8 @@ from src.data import (
     load_in_multignn_order,
 )
 from src.evidence_flow import flow_selection
+from src.features_base import add_account_codes, build_features
+from src.features_extra import build_extra_features
 from src.gnn_scores import (
     GnnScores,
     load_gnn_scores,
@@ -29,8 +35,19 @@ from src.gnn_scores import (
 )
 from src.ground_truth import read_patterns
 from src.ollama_generate import chat as ollama_chat
+from src.reasons import reason_text, strength_label
+from src.typology_rules import RuleSettings, is_hub, payees, payers
 
 __all__ = [
+    "RuleSettings",
+    "add_account_codes",
+    "build_extra_features",
+    "build_features",
+    "is_hub",
+    "payees",
+    "payers",
+    "reason_text",
+    "strength_label",
     "COLUMN_NAMES",
     "SECONDS_PER_DAY",
     "GnnScores",

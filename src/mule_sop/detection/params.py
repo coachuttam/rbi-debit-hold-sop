@@ -7,6 +7,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from mule_sop.config import load_yaml
+from mule_sop.detection.reused import ReusedSettings
 from mule_sop.detection.windows import WindowParams
 
 
@@ -33,6 +34,7 @@ class DetectionParams(BaseModel):
 
     seed: int
     windows: WindowSettings
+    reused: ReusedSettings
 
 
 def load_detection_params(path: Path = Path("configs/detection.yaml")) -> DetectionParams:

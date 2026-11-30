@@ -106,6 +106,10 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 **Decision:** window lengths come from `configs/detection.yaml`: 1/3/7/14 days for both the open_date set and the trailing as-of set. **Production would use 7/30/90 days**; only the YAML changes. Both sets are cut at the score date (no look-ahead), and the as-of set adds `account_age_days`. No feature is derived from an account, device or phone id.
 **Why:** HI-Small covers 10 days; 30/90-day windows would never fill and would only repeat the 14-day values.
 
+## ADR-019: Reused aml-pipeline features at account level (30 Nov 2026)
+**Decision:** `detection/reused.py` runs aml-pipeline's `features_base.build_features` and `features_extra.build_extra_features` (through `_compat`) once on all transactions; they are per transaction and past-only. Each account takes the values of its last transaction before the score date, as sender (velocity, degree, in/out ratio, new partners) and as receiver. Hub and fan-in come from `typology_rules.payers`/`payees`/`is_hub` on the trailing 3-day graph. Column lists and thresholds are in `configs/detection.yaml` `reused`.
+**Left out on purpose:** `payment_format_code`, `payment_currency_code`, `is_cross_bank`, `is_currency_change`, round-amount flags. Synthetic rows use UPI/IMPS/NEFT and IBM rows do not, so these columns would tell the model which rows are synthetic, not which accounts are mules.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).

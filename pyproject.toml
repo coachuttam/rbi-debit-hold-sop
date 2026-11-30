@@ -20,7 +20,7 @@ dependencies = [
 [project.optional-dependencies]
 # What the reused aml-pipeline modules need at import time (it has no pyproject).
 pipeline = ["scikit-learn", "lightgbm", "shap", "networkx"]
-dev = ["pytest", "ruff==0.6.9", "mypy", "pandas-stubs", "types-PyYAML", "pre-commit"]
+dev = ["pytest", "ruff==0.6.9", "mypy", "pandas-stubs", "types-PyYAML", "types-networkx", "pre-commit"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
