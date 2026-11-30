@@ -394,10 +394,20 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 
 **Open (owner's call):** make each complaint fact name its receiving account (a fact change, not model tuning), and show analysts the template draft beside the LLM draft.
 
+## ADR-044: GNN scores for the IBM track: held-out test period, as-of graphs (Step 8a plan) (30 Nov 2026)
+**Context:** Project 4's `pna_source_f1.0_s0` (Multi-PNA + EU, HI-Small) uses Multi-GNN's day split of HI-Small: train days 0-5 (2022-09-01…09-06, 3,248,921 edges, as its record), validation 6-7 (09-07…09-08, 965,524), test 8-17 (09-09…09-18, 863,900; 99.8% on 09-09/09-10). Our IBM-track test score dates are 09-08, 09-09, 09-10, 09-11 for all seeds 42-46 (start 09-01, span 10, `train_days` 6). The 7-day windows of 09-08 and 09-09 hold only GNN train/validation payments; those of 09-10 and 09-11 hold about 21k and 29k test-period payments per seed (of about 104k). Stock Multi-GNN also scores test edges on a graph of all edges, so later payments shape earlier scores (look-ahead).
+
+**Decision:**
+- **Test period only:** only GNN test-period payments (from 09-09) are scored. Account windows are clipped to start at 09-09, so no scored payment was trained on.
+- **As-of graphs (no look-ahead):** each score date D (09-10, 09-11) gets its own graph, built like Multi-GNN's `val_data`: the time-sorted prefix of edges before D, with ports, time deltas and z-norm over that graph. Only test-period edges in [09-09, D) are scored (`notebooks/vendor/gnn_export_hi_small.py --asof`).
+- **Account scores per score date:** max and mean over [max(09-09, D - 7 days), D), both ends of each payment. The output is `outputs/gnn/account_scores_asof.parquet` on Drive.
+- **Fusion (step 3, after the Colab run):** GNN on in the IBM track only. Results are compared with and without GNN on the same test rows (score dates 09-10 and 09-11). Dates 09-08 and 09-09 have no GNN score and are reported separately, not imputed. Fusion weights for GNN are tuned on tuning seeds and reported on held-out test seeds. The IBM samples of different seeds overlap (same file), so the tuned weight is kept low-capacity (one weight) and the overlap is reported.
+- **Not chosen:** moving the IBM track's split to start at 09-10 would change the baseline every earlier result was measured on.
+
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
 - STR facts: complaint facts should name the receiving account (ADR-043).
 - Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
-- GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
+- GNN in fusion: IBM track first, held-out test period with as-of graphs (ADR-044); simulated graph later (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).

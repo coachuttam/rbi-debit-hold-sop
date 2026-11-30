@@ -2,6 +2,8 @@
 # Changes, nothing else: RUN_ID/DATASET/RECORDED -> HI-Small source model pna_source_f1.0_s0,
 # finetuned=False (checkpoint_True.tar), Small_LI -> Small_HI. Values from aml-gnn-transfer
 # results/phases/phaseD/records/pna_source_f1.0_s0.json.
+# Added for Step 8a (ADR-044): `--asof` mode (as-of graphs, test-period seeds only) and
+# `aggregate_accounts`; the stock export below is unchanged and still checks F1.
 """Score every HI-Small validation and test edge with the HI-Small source GNN (Colab GPU).
 
 Self-contained on purpose (no imports from this repo): it is copied to Google Drive
@@ -48,6 +50,13 @@ RECORDED = {"validation_f1": 0.5821917808219177, "test_f1": 0.666444961755903,
             "threshold": 0.7345314025878906}  # fmt: skip  # from the run record
 F1_TOLERANCE = 0.01  # neighbour sampling is random, so scores move slightly per run
 PERIODS = ("validation", "test")
+SECONDS_PER_DAY = 86_400
+# Step 8a (ADR-044): Multi-GNN's day split of HI-Small is train days 0-5, validation 6-7,
+# test 8-17 (day 0 = 2022-09-01). Only test edges are scored for fusion, each with a graph
+# of the edges before its score date, so no scored edge was trained on and no edge after
+# the score date shapes a score.
+TEST_FIRST_DAY = 8
+ASOF_SCORE_DAYS = (9, 10)  # IBM-track test score dates 2022-09-10 and 09-11 (midnight)
 EDGE_TYPE = ("node", "to", "node")  # Multi-GNN's forward edges (reverse MP)
 
 
@@ -217,13 +226,153 @@ def load_model():
     return data, model, device, bool(args.reverse_mp), config
 
 
+def asof_cut(seconds: np.ndarray, score_day: int) -> int:
+    """Edges kept for a score date: all edges before its midnight (`seconds` time-sorted)."""
+    if np.any(np.diff(seconds) < 0):
+        raise ValueError("formatted edges must be sorted by time")
+    return int(np.searchsorted(seconds, score_day * SECONDS_PER_DAY, side="left"))
+
+
+def asof_seeds(seconds: np.ndarray, score_day: int) -> Tuple[int, int]:
+    """[first, stop) edge positions scored for a score date: test-period edges before it."""
+    first = int(np.searchsorted(seconds, TEST_FIRST_DAY * SECONDS_PER_DAY, side="left"))
+    stop = asof_cut(seconds, score_day)
+    if stop <= first:
+        raise ValueError("score day %d has no test-period edges before it" % score_day)
+    return first, stop
+
+
+def aggregate_accounts(edges, raw, first_date: str, window_days: int):
+    """Account scores per score date from as-of edge scores (both ends of each payment).
+
+    `edges`: transaction_id, score, score_day. `raw`: transaction_id, ts, from_acct,
+    to_acct. Keeps only payments in [max(test start, score date - window), score date):
+    past-only, test period only. Returns account_id, score_date, gnn_score (max),
+    gnn_score_mean, gnn_scored_txns.
+    """
+    import pandas as pd
+
+    day0 = pd.Timestamp(first_date)
+    rows = edges.merge(raw, on="transaction_id", how="left", validate="many_to_one")
+    if rows["ts"].isna().any():
+        raise ValueError("every scored transaction must map to a raw row")
+    rows["score_date"] = day0 + pd.to_timedelta(rows["score_day"], unit="D")
+    lo = (rows["score_date"] - pd.Timedelta(days=window_days)).clip(
+        lower=day0 + pd.Timedelta(days=TEST_FIRST_DAY)
+    )
+    rows = rows[(rows["ts"] >= lo) & (rows["ts"] < rows["score_date"])]
+    sides = pd.concat(
+        [
+            rows[["from_acct", "score_date", "score"]].rename(columns={"from_acct": "account_id"}),
+            rows[["to_acct", "score_date", "score"]].rename(columns={"to_acct": "account_id"}),
+        ]
+    )
+    g = sides.groupby(["account_id", "score_date"])["score"]
+    out = pd.DataFrame(
+        {"gnn_score": g.max(), "gnn_score_mean": g.mean(), "gnn_scored_txns": g.size()}
+    ).reset_index()
+    for column in ("gnn_score", "gnn_score_mean"):
+        out[column] = out[column].astype("float32")
+    return out
+
+
+def asof_graph(modules, args, frame, keep: int):
+    """Multi-GNN's graph from the first `keep` edges, built like get_data builds val_data.
+
+    Same features, ports, time deltas, z-norm over this graph's own edges, and hetero
+    object for reverse MP; node count from the whole file, as get_data does.
+    """
+    import torch
+
+    dl = modules.data_loading
+    max_n_id = frame.loc[:, ["from_id", "to_id"]].to_numpy().max() + 1
+    x = torch.ones(max_n_id, 1).float()
+    part = frame.iloc[:keep]
+    features = ["Timestamp", "Amount Received", "Received Currency", "Payment Format"]
+    data = dl.GraphData(
+        x=x,
+        y=torch.LongTensor(part["Is Laundering"].to_numpy()),
+        edge_index=torch.LongTensor(part.loc[:, ["from_id", "to_id"]].to_numpy().T),
+        edge_attr=torch.tensor(part.loc[:, features].to_numpy()).float(),
+        timestamps=torch.Tensor(part["Timestamp"].to_numpy()),
+    )
+    if args.ports:
+        data.add_ports()
+    if args.tds:
+        data.add_time_deltas()
+    data.x = dl.z_norm(data.x)
+    if args.model == "rgcn":
+        data.edge_attr[:, :-1] = dl.z_norm(data.edge_attr[:, :-1])
+    else:
+        data.edge_attr = dl.z_norm(data.edge_attr)
+    if args.reverse_mp:
+        data = dl.create_hetero_obj(
+            data.x, data.y, data.edge_index, data.edge_attr, data.timestamps, args
+        )
+    modules.train_util.add_arange_ids([data])
+    return data
+
+
+def score_asof(output: Path) -> None:
+    """Score test-period edges per IBM-track score date with an as-of graph each."""
+    import pandas as pd
+    import torch
+
+    from src.score_checkpoint import import_multignn_modules  # aml-gnn-transfer
+
+    data, model, device, reverse, config = load_model()
+    modules = import_multignn_modules()
+    args = modules.util.create_parser().parse_args(multignn_argv_for_run())
+    modules.util.set_seed(args.seed)
+    path = Path(config["paths"]["aml_data"]) / args.data / "formatted_transactions.csv"
+    frame = pd.read_csv(path)
+    frame["Timestamp"] = frame["Timestamp"] - frame["Timestamp"].min()
+    seconds = frame["Timestamp"].to_numpy()
+    test_first = int(data.test_indices.min())
+    del data  # stock loaders and graphs: only the model and the test start are needed
+    import gc
+
+    gc.collect()
+    if test_first != asof_seeds(seconds, ASOF_SCORE_DAYS[0])[0]:
+        raise ValueError("Multi-GNN test split does not start on day %d" % TEST_FIRST_DAY)
+    transform = modules.train_util.AddEgoIds() if args.ego else None
+    tables = []
+    for day in ASOF_SCORE_DAYS:
+        first, stop = asof_seeds(seconds, day)
+        graph = asof_graph(modules, args, frame, stop)
+        seeds = torch.arange(first, stop)
+        loader = modules.train_util.get_loaders(
+            graph, graph, graph, seeds, seeds, seeds, transform, args
+        )[2]
+        positions, _, scores, added = collect_period(loader, seeds, model, device, reverse)
+        require_all_scored(positions, seeds.numpy())
+        print("day %d: %d edges in graph, %d scored, %d added back" % (day, stop, len(seeds), added.sum()))
+        tables.append(pd.DataFrame({
+            "transaction_id": frame["EdgeID"].to_numpy()[positions],
+            "score": scores.astype(np.float32), "score_day": day, "graph_edges": stop,
+        }))  # fmt: skip
+    pd.concat(tables, ignore_index=True).to_parquet(output, index=False)
+    print("Wrote %s" % output)
+
+
+def multignn_argv_for_run():
+    """The Multi-GNN arguments the scorer used for this run."""
+    from src.score_checkpoint import ScoringRequest, multignn_argv
+
+    return multignn_argv(ScoringRequest(RUN_ID, RUN_ID, MODEL, DATASET, SEED, False))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--gnn-repo", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--asof", action="store_true", help="Step 8a as-of test scores")
     arguments = parser.parse_args()
     output = arguments.output.resolve()
     sys.path.insert(0, str(arguments.gnn_repo))
+    if arguments.asof:
+        score_asof(output)
+        return
     data, model, device, reverse, config = load_model()
     loaders = {"validation": (data.validation_loader, data.validation_indices),
                "test": (data.test_loader, data.test_indices)}  # fmt: skip
