@@ -13,6 +13,7 @@ detection:
 approval:                              # R2
   min_level: senior_officer            # "appropriately higher level"; bank defines the role
   maker_checker: true                  # proposer cannot approve
+  levels: [analyst, officer, senior_officer, branch_head, chief_compliance_officer]   # bank's ladder, lowest first
 
 hold:                                  # R3
   default_scope: amount
@@ -43,3 +44,7 @@ records:                               # R12
 grievance:                             # R13
   resolution_days: 30
   acknowledge: on_receipt
+
+calendar:                              # R4 "end of next working day": the bank's working-day calendar
+  weekend: [Sat, Sun]
+  holidays: [2022-10-05, 2022-10-24, 2022-11-08, 2022-12-25]   # EXAMPLE list for the 2022 simulated dates; bank maintains the real one
