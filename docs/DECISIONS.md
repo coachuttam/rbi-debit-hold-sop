@@ -231,6 +231,18 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 **Measured (seed 42, full size):** 128,186 rows, 22,975 taint rows, 135 police requests. Tainted transfers reach 528 shop and 28 merchant receipts.
 **Consequence:** the layering draws shift seeded streams and add layer mules, so detection reruns would not reproduce ADR-034. Detection stays frozen and is not rerun.
 
+## ADR-036: Trace engine (component C) (30 Nov 2026)
+**Decision:** `tracing/trace.py` replays transactions forward in time from the victim's credit (traced amount = the reported amount, never more than the credit) up to the trace time (the police request's `received_ts`). It only visits rows of accounts holding traced money, through `tracing/ledger.py`: per-row balances from opening balance plus a running sum, and per-account rows.
+- **Rules** (`configs/tracing.yaml`):
+  - proportional (default): traced share of the balance before the debit;
+  - fifo and lifo: a queue of older balance, traced and later-credit pieces;
+  - lowest_intermediate_balance: traced money leaves only when the balance falls below it.
+- **Confidence:** sender confidence × decay (0.85) × traced share of the sender's funds.
+- **Stops:** confidence < 0.05, hops > 10, or amount < ₹100. Money not followed is counted as `stopped`, so held + stopped = start amount (tested).
+- **Baseline** `naive_trace`: every onward transfer after arrival, any amount, up to 10 hops.
+
+**Why not `evidence_flow.onward_pool`:** it covers two steps inside a 7-day evidence window and carries no amounts or balances, so it can't allocate money across hops. It stays for the analyst's graph view.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).

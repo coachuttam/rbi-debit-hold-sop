@@ -1,0 +1,17 @@
+# Fund tracing + hold calculator (C), DESIGN.md §3. Model choices for a synthetic prototype,
+# NOT regulatory values; the hold scope comes from configs/policy/ (hold.default_scope, R3).
+
+rule: proportional               # default allocation rule (ADR-036)
+rules: [proportional, fifo, lifo, lowest_intermediate_balance]   # all evaluated
+decay: 0.85                      # confidence multiplier per hop
+min_confidence: 0.05             # stop following money below this confidence
+max_hops: 10                     # stop after this many hops from the victim
+min_amount: 100                  # stop following a traced amount below this (base-data units, INR-like)
+
+likely_innocent:                 # "review before holding" flag (DESIGN.md §3 step 6)
+  min_age_days: 180              # long account history
+  min_prior_credits: 3           # steady genuine activity: credits before the first traced one
+  max_traced_share: 0.10         # traced funds below this share of the account's inflows
+
+baseline:                        # naive over-tracing: every onward transfer, full disputed amount held
+  max_hops: 10
