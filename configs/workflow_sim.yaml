@@ -1,0 +1,37 @@
+# 90-day SOP simulation (ADR-040). Synthetic behaviour ASSUMPTIONS, not measured rates.
+# SOP deadlines themselves come from configs/policy/ (never from here).
+seeds: [42, 43, 44, 45, 46]
+start: "2022-09-01"
+span_days: 10                    # simulated transaction world (as tracing/detection)
+horizon_days: 90                 # run the SOP clock this long
+detection_budget: 0.005          # bank flow: frozen detection flags the top 0.5% of active accounts/day (test days)
+digital_contact_share: 0.85      # customers with mobile/email on record (R4 digital notice)
+account_scope:                   # a few police holds on first-hop mules go account-level (R3: 2 approvers + reason)
+  share: 0.05
+  min_confidence: 0.99
+staff:
+  maker: analyst-1
+  checker: officer-2
+  checker_level: senior_officer
+  second: head-3
+  second_level: branch_head
+  approve_after_hours: [1, 6]    # maker proposes, checker approves within hours
+responses:                       # customer explanation by true group: genuine / partial / none
+  mule: {genuine: 0.05, partial: 0.35, none: 0.60}
+  genuine: {genuine: 0.75, partial: 0.15, none: 0.10}
+reply_day: [1, 10]               # days after the notice; after day 7 the reply is late (R5)
+bank_decision_days: [1, 5]       # bank decides within this many days of the explanation (R6 limit is 7)
+decision: {genuine: release, partial: continue}
+edd:
+  days: [5, 25]                  # EDD finishes this long after referral (R9; R10 day 31)
+  satisfactory: {mule: 0.15, genuine: 0.90}
+police_direction:
+  within_share: 0.30             # directions arriving within 30 days of referral
+  within_day: [3, 30]
+  late_share: 0.20               # directions arriving after the window (may meet a released case)
+  late_day: [31, 60]
+  continue_share: 0.80           # the rest direct release
+grievance:
+  share: {genuine: 0.40, mule: 0.10}   # held customers who complain (R13)
+  file_day: [1, 20]
+  resolve_days: [3, 25]

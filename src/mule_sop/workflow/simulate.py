@@ -1,0 +1,444 @@
+"""90-day SOP simulation over one simulated world (ADR-040): `python -m mule_sop.workflow.simulate`.
+
+Inputs per seed, from the same simulated transactions:
+- police flow: every police request, traced with the default rule when received
+  (tracing `HoldProposal`s; likely-innocent ones are reviewed and rejected);
+- bank flow: the frozen detection model's alerts (top `detection_budget` of active
+  accounts per test day, mules subsampled to the evaluation's ~0.2% prevalence so false
+  positives reach the SOP); proposed hold = min(balance, credits in the last 3 days).
+
+Synthetic behaviour (customer replies, EDD outcomes, police directions, grievances)
+comes from configs/workflow_sim.yaml; every SOP deadline comes from the policy file.
+The engine and grievance tracker run on an injected clock with a start-of-day job.
+"""
+
+from __future__ import annotations
+
+import heapq
+import json
+import time
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from functools import partial
+from pathlib import Path
+from typing import Any, Literal
+
+import numpy as np
+import pandas as pd
+
+from mule_sop.config import Settings, load_yaml
+from mule_sop.detection.dataset import assign_split, build_panel, score_dates
+from mule_sop.detection.evaluate import flag, subsample_mules
+from mule_sop.detection.params import load_detection_params
+from mule_sop.detection.reused import transaction_features
+from mule_sop.detection.run import add_transaction_scores, score_panel
+from mule_sop.reporting.notices import load_bank, render_notice
+from mule_sop.schemas import HoldProposal, Label
+from mule_sop.simulator.builder import TXN_COLUMNS
+from mule_sop.simulator.params import load_params
+from mule_sop.simulator.run import SimResult, simulate
+from mule_sop.tracing.hold import hold_proposals, hold_scope, load_tracing_params
+from mule_sop.tracing.ledger import Ledger, build_ledger
+from mule_sop.tracing.trace import trace
+from mule_sop.workflow.audit import AuditStore
+from mule_sop.workflow.calendar import ManualClock, next_working_day_end
+from mule_sop.workflow.engine import HELD, SopEngine, SopError, State
+from mule_sop.workflow.grievance import GrievanceTracker
+from mule_sop.workflow.policy import Policy, load_policy
+
+CONFIG = Path("configs/workflow_sim.yaml")
+PoliceItem = tuple[datetime, str, list[HoldProposal]]
+
+
+def police_feed(sim: SimResult, ledger: Ledger, settings: Settings) -> list[PoliceItem]:
+    """(received time, request id, proposals) per police request, default tracing rule."""
+    p = load_tracing_params()
+    scope = hold_scope(settings.policy_file)
+    opened = dict(zip(sim.accounts["account_id"], sim.accounts["open_date"], strict=True))
+    out = []
+    for req in sim.police_requests.to_dict("records"):
+        until = pd.Timestamp(str(req["received_ts"]))
+        reported = float(str(req["reported_amount"]))
+        result = trace(ledger, str(req["txn_id"]), reported, until, p.trace_settings())
+        request_id = str(req["request_id"])
+        holds = hold_proposals(result, ledger, opened, request_id, until, p, scope)
+        out.append((until.to_pydatetime(), request_id, holds))
+    return out
+
+
+def bank_feed(
+    sim: SimResult, seed: int, start: pd.Timestamp, span: float, budget: float
+) -> pd.DataFrame:
+    """First alert per account from the frozen detection model (fused score, test days)."""
+    det = load_detection_params().model_copy(update={"seed": seed})
+    dates = score_dates(start, span)
+    cutoff = start + pd.Timedelta(days=det.transaction_detector.fit_days)
+    per_txn = transaction_features(sim.transactions, det.reused)
+    panel = build_panel(sim.transactions, sim.accounts, sim.labels, dates, det, per_txn)
+    panel = assign_split(panel, dates, det.split, det.seed)
+    panel, _ = add_transaction_scores(panel, per_txn, dates, cutoff, det)
+    test, _ = score_panel(panel, cutoff, det)
+    # same test prevalence as the frozen evaluation (ADR-033): alerts include false positives
+    test = subsample_mules(test, det.evaluation.test_mule_share, seed)
+    alerts = flag(test, "fused_score", budget).sort_values("score_date")
+    cols = ["account_id", "score_date", "fused_score", "credit_sum_3d_asof", "profile_reason"]
+    first: pd.DataFrame = alerts.drop_duplicates("account_id")[cols]
+    return first
+
+
+class Simulation:
+    """One seed's 90-day run: scheduled actions on an injected clock."""
+
+    def __init__(
+        self,
+        cfg: dict[str, Any],
+        policy: Policy,
+        seed: int,
+        ledger: Ledger,
+        labels: pd.Series,
+        audit_path: Path,
+    ) -> None:
+        self.cfg, self.policy, self.ledger, self.labels = cfg, policy, ledger, labels
+        self.rng = np.random.default_rng(seed)
+        self.clock = ManualClock(datetime.fromisoformat(cfg["start"]))
+        if audit_path.exists():  # keep the previous run's store; never edit one
+            audit_path.replace(audit_path.with_suffix(".prev.sqlite"))
+        self.audit = AuditStore(audit_path)
+        self.engine = SopEngine(policy, self.clock, self.audit, self._balance)
+        self.grievances = GrievanceTracker(policy, self.clock, self.audit)
+        self.bank = load_bank()
+        self.queue: list[tuple[datetime, int, Callable[[], None]]] = []
+        self._seq = 0
+        self._followed: set[str] = set()
+
+    # -- plumbing -----------------------------------------------------------------------
+    def _balance(self, account: str, when: datetime) -> float:
+        return self.ledger.balance_at(account, pd.Timestamp(when))
+
+    def at(self, when: datetime, action: Callable[[], None]) -> None:
+        self._seq += 1
+        heapq.heappush(self.queue, (when, self._seq, action))
+
+    def days(self, key: list[float]) -> timedelta:
+        return timedelta(days=float(self.rng.uniform(key[0], key[1])))
+
+    def group(self, account: str) -> str:
+        return "mule" if self.labels.get(account) == Label.MULE.value else "genuine"
+
+    def staff(self, key: str) -> str:
+        return str(self.cfg["staff"][key])
+
+    def _approve_later(self, case_id: str, source: str, review_flag: bool) -> None:
+        low, high = self.cfg["staff"]["approve_after_hours"]
+        delay = timedelta(hours=float(self.rng.uniform(low, high)))
+        self.at(self.clock.now() + delay, partial(self.check, case_id, source, review_flag))
+
+    # -- intake ---------------------------------------------------------------------------
+    def police(self, request_id: str, proposals: list[HoldProposal]) -> None:
+        acc = self.cfg["account_scope"]
+        for prop in proposals:
+            digital = bool(self.rng.random() < self.cfg["digital_contact_share"])
+            details = {"confidence": prop.confidence}
+            case = self.engine.flag(
+                prop.account_id, "police", request_id, "system:ncrp", details, digital
+            )
+            whole = (
+                prop.confidence >= acc["min_confidence"]
+                and len(prop.trace_path) == 1
+                and self.rng.random() < acc["share"]
+            )
+            scope: Literal["amount", "account"] | None = "account" if whole else None
+            why = "first-hop mule at full confidence" if whole else None
+            try:
+                self.engine.propose(
+                    case.case_id, self.staff("maker"), prop.amount, request_id, prop.reasons,
+                    scope, why,
+                )  # fmt: skip
+            except SopError:
+                continue
+            self._approve_later(case.case_id, request_id, prop.likely_innocent)
+
+    def alert(self, row: dict[str, Any]) -> None:
+        account, score = str(row["account_id"]), float(row["fused_score"])
+        digital = bool(self.rng.random() < self.cfg["digital_contact_share"])
+        source = f"ALERT-{account}"
+        details = {"score": score}
+        case = self.engine.flag(account, "bank", source, "system:detection", details, digital)
+        amount = min(self._balance(account, self.clock.now()), float(row["credit_sum_3d_asof"]))
+        reasons = [f"Mule risk score {score:.2f} from the detection model."]
+        if isinstance(row.get("profile_reason"), str):
+            reasons.append(str(row["profile_reason"]))
+        try:
+            self.engine.propose(case.case_id, self.staff("maker"), amount, source, reasons)
+        except SopError:
+            return
+        self._approve_later(case.case_id, source, False)
+
+    def check(self, case_id: str, source: str, review_flag: bool) -> None:
+        case = self.engine.case(case_id)
+        if not any(p.source_id == source for p in case.pending):
+            return
+        if review_flag:  # likely innocent: reviewed and not held
+            reason = "likely innocent after review"
+            self.engine.reject(case_id, source, self.staff("checker"), reason)
+            return
+        was = case.state
+        self.engine.approve(case_id, source, self.staff("checker"), self.staff("checker_level"))
+        if any(p.source_id == source for p in case.pending):  # account-level: 2nd approver
+            self.engine.approve(case_id, source, self.staff("second"), self.staff("second_level"))
+        if was == State.PROPOSED and case.state == State.HOLD_PLACED:
+            self.after_hold(case_id)
+
+    # -- after a hold ---------------------------------------------------------------------
+    def after_hold(self, case_id: str) -> None:
+        case = self.engine.case(case_id)
+        now = self.clock.now()
+        when = now
+        if not case.digital_contact:  # physical: posted on the next working day afternoon
+            when = next_working_day_end(now, self.policy.calendar) - timedelta(hours=8)
+        self.at(when, partial(self.notice, case_id))
+        group = self.group(case.account_id)
+        if self.rng.random() < self.cfg["grievance"]["share"][group]:
+            filed = now + self.days(self.cfg["grievance"]["file_day"])
+            self.at(filed, partial(self.grieve, case_id))
+
+    def notice(self, case_id: str) -> None:
+        case = self.engine.case(case_id)
+        if case.state != State.HOLD_PLACED:
+            return
+        channel: Literal["sms", "letter"] = "sms" if case.digital_contact else "letter"
+        due = case.deadlines.get("explanation", self.clock.now() + timedelta(days=7))
+        text = render_notice(
+            channel, self.bank, case_id, case.account_id, case.active_total(),
+            ["activity linked to a reported fraud"], due,
+        ).body  # fmt: skip
+        self.engine.send_notice(case_id, channel, "system:notices", text)
+        probs = self.cfg["responses"][self.group(case.account_id)]
+        weights = np.array(list(probs.values()), dtype=float)
+        kind = str(self.rng.choice(list(probs), p=weights / weights.sum()))
+        if kind != "none":
+            reply = self.clock.now() + self.days(self.cfg["reply_day"])
+            self.at(reply, partial(self.reply, case_id, kind))
+
+    def reply(self, case_id: str, kind: str) -> None:
+        if self.engine.receive_explanation(case_id, kind, "customer"):
+            decide = self.clock.now() + self.days(self.cfg["bank_decision_days"])
+            self.at(decide, partial(self.decide, case_id, self.cfg["decision"][kind]))
+
+    def decide(self, case_id: str, outcome: Literal["release", "continue"]) -> None:
+        if self.engine.case(case_id).state == State.UNDER_DECISION:
+            self.engine.decide(case_id, outcome, self.staff("checker"))
+
+    def follow_referrals(self) -> None:
+        pd_ = self.cfg["police_direction"]
+        for case in self.engine.cases.values():
+            if "referral" not in case.times or case.case_id in self._followed:
+                continue
+            self._followed.add(case.case_id)
+            ref, group = case.times["referral"], self.group(case.account_id)
+            ok = bool(self.rng.random() < self.cfg["edd"]["satisfactory"][group])
+            self.at(ref + self.days(self.cfg["edd"]["days"]), partial(self.edd, case.case_id, ok))
+            r = self.rng.random()
+            if r < pd_["within_share"] + pd_["late_share"]:
+                window = pd_["within_day"] if r < pd_["within_share"] else pd_["late_day"]
+                kind: Literal["continue", "release"] = (
+                    "continue" if self.rng.random() < pd_["continue_share"] else "release"
+                )
+                self.at(ref + self.days(window), partial(self.direction, case.case_id, kind))
+
+    def direction(self, case_id: str, kind: Literal["continue", "release"]) -> None:
+        self.engine.authority_direction(case_id, kind, "police:PS-SIM", "legal-1")
+
+    def edd(self, case_id: str, ok: bool) -> None:
+        if self.engine.case(case_id).state == State.EDD_IN_PROGRESS:
+            self.engine.record_edd(case_id, ok, "edd-team")
+
+    def grieve(self, case_id: str) -> None:
+        g = self.grievances.file(case_id, "Please release my funds")
+        resolve = partial(self.grievances.resolve, g.grievance_id, "nodal-1", "reviewed")
+        self.at(self.clock.now() + self.days(self.cfg["grievance"]["resolve_days"]), resolve)
+
+    # -- main loop -------------------------------------------------------------------------
+    def run(self) -> None:
+        start = self.clock.now()
+        for day in range(self.cfg["horizon_days"] + 1):
+            midnight = start + timedelta(days=day)
+            self.clock.set(max(self.clock.now(), midnight))
+            self.engine.tick()
+            self.grievances.tick()
+            self.follow_referrals()
+            end = midnight + timedelta(days=1)
+            while self.queue and self.queue[0][0] < end:
+                when, _, action = heapq.heappop(self.queue)
+                self.clock.set(max(self.clock.now(), when))
+                action()
+                self.follow_referrals()
+
+
+def metrics(sim: Simulation, end: datetime) -> dict[str, Any]:
+    """Deadlines missed, end states, hold durations, ₹ released vs continued."""
+    cases = list(sim.engine.cases.values())
+    missed: dict[str, int] = {}
+    for c in cases:
+        for name in c.missed:
+            missed[name] = missed.get(name, 0) + 1
+    late_grievances = sum(g.missed for g in sim.grievances.items.values())
+    if late_grievances:
+        missed["grievance"] = late_grievances
+    states: dict[str, int] = {}
+    for c in cases:
+        states[str(c.state)] = states.get(str(c.state), 0) + 1
+    held = [c for c in cases if "hold" in c.times]
+    durations = [
+        ((c.times.get("closed") or end) - c.times["hold"]).total_seconds() / 86_400 for c in held
+    ]
+    released = [d for c, d in zip(held, durations, strict=True) if c.state == State.RELEASED]
+    money = {"released": 0.0, "continued": 0.0, "still_held": 0.0}
+    by_group = {"mule": dict(money), "genuine": dict(money)}
+    for c in held:
+        for line in c.lines:
+            key = line.status if line.status in ("released", "continued") else "still_held"
+            money[key] += line.amount
+            by_group[sim.group(c.account_id)][key] += line.amount
+    return {
+        "cases": len(cases),
+        "police_cases": sum(c.flow == "police" for c in cases),
+        "bank_cases": sum(c.flow == "bank" for c in cases),
+        "holds_placed": len(held),
+        "missed": missed,
+        "missed_total": int(sum(missed.values())),
+        "states": states,
+        "median_hold_days": float(np.median(durations)) if durations else float("nan"),
+        "median_hold_days_released": float(np.median(released)) if released else float("nan"),
+        "inr": money,
+        "inr_by_group": by_group,
+        "still_held_cases": sum(c.state in HELD for c in cases),
+        "grievances": len(sim.grievances.items),
+        "audit_events": len(sim.audit.events()),
+        "audit_chain_ok": sim.audit.verify(),
+    }
+
+
+def run_seed(settings: Settings, seed: int, out: Path) -> dict[str, Any]:
+    """Simulate the world, build both feeds, run 90 days, return metrics."""
+    t0 = time.time()
+    cfg = load_yaml(CONFIG)
+    start, span = pd.Timestamp(cfg["start"]), float(cfg["span_days"])
+    params = load_params(settings.simulator_file).model_copy(update={"seed": seed}, deep=True)
+    world = simulate(pd.DataFrame(columns=TXN_COLUMNS), params, start, span)
+    ledger = build_ledger(world.transactions, world.accounts)
+    labels = world.labels.set_index("account_id")["label"]
+    police = police_feed(world, ledger, settings)
+    alerts = bank_feed(world, seed, start, span, float(cfg["detection_budget"]))
+    policy = load_policy(settings.policy_file)
+    sim = Simulation(cfg, policy, seed, ledger, labels, out / f"audit_seed{seed}.sqlite")
+    for when, request_id, proposals in police:
+        sim.at(when, partial(sim.police, request_id, proposals))
+    for row in alerts.to_dict("records"):
+        when = pd.Timestamp(str(row["score_date"])).to_pydatetime() + timedelta(hours=9)
+        sim.at(when, partial(sim.alert, {str(k): v for k, v in row.items()}))
+    sim.run()
+    end = datetime.fromisoformat(cfg["start"]) + timedelta(days=cfg["horizon_days"])
+    result = metrics(sim, end)
+    result.update(
+        {"seed": seed, "seconds": round(time.time() - t0), "alerts": len(alerts),
+         "police_requests": len(police)}
+    )  # fmt: skip
+    return result
+
+
+def _ms(values: list[float], money: bool = False) -> str:
+    v = np.array(values, dtype=float) / (1e5 if money else 1.0)
+    sd = v.std(ddof=1) if len(v) > 1 else 0.0
+    text = f"{v.mean():,.1f} ± {sd:,.1f}"
+    return f"₹{text}L" if money else text
+
+
+def _get(runs: list[dict[str, Any]], *path: str) -> list[float]:
+    out = []
+    for r in runs:
+        value: Any = r
+        for key in path:
+            value = value.get(key, 0) if isinstance(value, dict) else 0
+        out.append(float(value))
+    return out
+
+
+def report(runs: list[dict[str, Any]]) -> str:
+    """Markdown summary over seeds."""
+    states = sorted({s for r in runs for s in r["states"]})
+    kinds = sorted({k for r in runs for k in r["missed"]})
+    genuine_held = [
+        a + b
+        for a, b in zip(_get(runs, "inr_by_group", "genuine", "continued"),
+                        _get(runs, "inr_by_group", "genuine", "still_held"), strict=True)
+    ]  # fmt: skip
+    rows = [
+        ("police requests", _ms(_get(runs, "police_requests"))),
+        ("bank alerts (frozen detection)", _ms(_get(runs, "alerts"))),
+        ("cases: police flow", _ms(_get(runs, "police_cases"))),
+        ("cases: bank flow", _ms(_get(runs, "bank_cases"))),
+        ("holds placed", _ms(_get(runs, "holds_placed"))),
+        ("median hold days, all held (open ones to day 90)", _ms(_get(runs, "median_hold_days"))),
+        ("median hold days, released cases", _ms(_get(runs, "median_hold_days_released"))),
+        ("₹ released", _ms(_get(runs, "inr", "released"), money=True)),
+        ("₹ continued (police order / inoperative)", _ms(_get(runs, "inr", "continued"), True)),
+        ("₹ still held at day 90", _ms(_get(runs, "inr", "still_held"), True)),
+        (
+            "₹ released from mule accounts",
+            _ms(_get(runs, "inr_by_group", "mule", "released"), True),
+        ),
+        ("₹ held on genuine accounts at day 90", _ms(genuine_held, money=True)),
+        ("grievances filed", _ms(_get(runs, "grievances"))),
+        ("audit events", _ms(_get(runs, "audit_events"))),
+        ("audit chain verified (all seeds)", str(all(r["audit_chain_ok"] for r in runs))),
+    ]
+    by_type = ", ".join(f"{k} {_ms(_get(runs, 'missed', k))}" for k in kinds) or "none"
+    lines = [
+        "# SOP workflow: 90-day simulation (synthetic data)",
+        "",
+        f"Seeds {[r['seed'] for r in runs]}; mean ± sd over seeds. Police flow: traced "
+        "complaints (proportional). Bank flow: frozen detection alerts (0.5% budget).",
+        "",
+        f"**Deadlines missed: {_ms(_get(runs, 'missed_total'))} (target 0); by type: {by_type}**",
+        "",
+        "| | value |",
+        "|---|---|",
+        *[f"| {label} | {value} |" for label, value in rows],
+        "",
+        "## Cases per end state (day 90)",
+        "",
+        "| state | cases |",
+        "|---|---|",
+        *[f"| {s} | {_ms(_get(runs, 'states', s))} |" for s in states],
+        "",
+        "## Caveats",
+        "",
+        "- Customer replies, EDD outcomes, police directions and grievances are synthetic "
+        "assumptions (configs/workflow_sim.yaml). Staff always act inside the policy limits, "
+        "so 0 missed deadlines shows the engine schedules and enforces them, not that a real "
+        "team would.",
+        "- Balances come from the simulated world, which does not stop debits after a hold.",
+        "- Bank-flow alerts come from the frozen detection model on a simulator that later "
+        "gained layering (ADR-035), so its alert mix differs from ADR-034's numbers.",
+        "",
+        "## Runs",
+        "",
+        *[f"- seed {r['seed']}: {r['seconds']} s" for r in runs],
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def main() -> None:
+    """Every seed; writes outputs/workflow/report.md, metrics.json and audit stores."""
+    settings = Settings()
+    out = Path(settings.output_dir) / "workflow"
+    out.mkdir(parents=True, exist_ok=True)
+    runs = [run_seed(settings, int(s), out) for s in load_yaml(CONFIG)["seeds"]]
+    (out / "report.md").write_text(report(runs))
+    (out / "metrics.json").write_text(json.dumps(runs, indent=1, default=str))
+    print((out / "report.md").read_text())
+
+
+if __name__ == "__main__":
+    main()
