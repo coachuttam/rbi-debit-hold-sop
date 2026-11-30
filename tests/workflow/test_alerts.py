@@ -138,3 +138,13 @@ def test_no_reminder_after_the_customer_explains() -> None:
     e.receive_explanation(cid, "genuine", "customer")
     go(e, 6)
     assert e.case(cid).reminders == []
+
+
+def test_day_25_alert_only_if_day_20_not_acted_on() -> None:
+    e = engine()
+    cid = held(e)
+    go(e, 8)  # referred
+    go(e, 8 + 20)
+    e.act_on_alert(cid, "release_risk:day20", "chased police", "officer-2")
+    go(e, 8 + 25)
+    assert [n for n in names(e, cid) if n.startswith("release_risk")] == ["release_risk:day20"]

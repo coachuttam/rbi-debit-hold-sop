@@ -115,6 +115,7 @@ class Simulation:
         self.queue: list[tuple[datetime, int, Callable[[], None]]] = []
         self._seq = 0
         self._followed: set[str] = set()
+        self._alerts_seen: set[tuple[str, str]] = set()
 
     # -- plumbing -----------------------------------------------------------------------
     def _balance(self, account: str, when: datetime) -> float:
@@ -256,7 +257,26 @@ class Simulation:
         if self.engine.case(case_id).state == State.UNDER_DECISION:
             self.engine.decide(case_id, outcome, self.staff("checker"))
 
+    def follow_alerts(self) -> None:
+        """Staff act on some release-risk alerts (chase police, consider an STR)."""
+        act = self.cfg["release_risk_action"]
+        for case in self.engine.cases.values():
+            for name, _ in case.alerts:
+                seen = (case.case_id, name)
+                if not name.startswith("release_risk") or seen in self._alerts_seen:
+                    continue
+                self._alerts_seen.add(seen)
+                if self.rng.random() < act["share"]:
+                    when = self.clock.now() + self.days(act["after_days"])
+                    self.at(when, partial(self.act, case.case_id, name))
+
+    def act(self, case_id: str, alert: str) -> None:
+        if self.engine.case(case_id).state == State.EDD_IN_PROGRESS:
+            action = "chased police for a direction; STR considered"
+            self.engine.act_on_alert(case_id, alert, action, "officer-2")
+
     def follow_referrals(self) -> None:
+        self.follow_alerts()
         pd_ = self.cfg["police_direction"]
         for case in self.engine.cases.values():
             if "referral" not in case.times or case.case_id in self._followed:
@@ -377,6 +397,17 @@ def metrics(sim: Simulation, end: datetime) -> dict[str, Any]:
         1 for c in cases for m in c.missed if any(a == f"escalation:{m}" for a, _ in c.alerts)
     ) + sum(g.missed and g.escalated for g in sim.grievances.items.values())
     release_alerts = sum(1 for c in cases for a, _ in c.alerts if a.startswith("release_risk"))
+    release_by_day = {
+        name: sum(1 for c in cases for a, _ in c.alerts if a == name)
+        for name in ("release_risk:day20", "release_risk:day25")
+    }
+    release_acted = sum(1 for c in cases if any(a.startswith("release_risk") for a in c.acted))
+    genuine_held = [c for c in held if sim.group(c.account_id) == "genuine"]
+    no_or_late = [
+        c for c in genuine_held
+        if sim.responses.get(c.case_id, "none") == "none"
+        or sim.responses.get(c.case_id, "").endswith(":late")
+    ]  # fmt: skip
     return {
         "genuine_harm": genuine_harm,
         "genuine_explained_release_days": float(np.median(explained))
@@ -385,6 +416,12 @@ def metrics(sim: Simulation, end: datetime) -> dict[str, Any]:
         "genuine_explained_released": len(explained),
         "mule_releases": mule_releases,
         "release_risk_alerts": release_alerts,
+        "release_risk_by_day": release_by_day,
+        "release_risk_acted": release_acted,
+        "genuine_held_day90": sum(
+            x.amount for c in genuine_held for x in c.lines if x.status != "released"
+        ),
+        "genuine_late_or_none": len(no_or_late),
         "escalations": escalations,
         "escalations_total": int(sum(escalations.values())),
         "missed_after_escalation": int(warned),
@@ -406,7 +443,9 @@ def metrics(sim: Simulation, end: datetime) -> dict[str, Any]:
     }
 
 
-def run_seed(settings: Settings, seed: int, out: Path, late_share: float = 0.0) -> dict[str, Any]:
+def run_seed(
+    settings: Settings, seed: int, out: Path, late_share: float = 0.0, reminders: bool = True
+) -> dict[str, Any]:
     """Simulate the world, build both feeds, run 90 days, return metrics."""
     t0 = time.time()
     cfg = load_yaml(CONFIG)
@@ -418,8 +457,13 @@ def run_seed(settings: Settings, seed: int, out: Path, late_share: float = 0.0) 
     police = police_feed(world, ledger, settings)
     alerts = bank_feed(world, seed, start, span, float(cfg["detection_budget"]))
     policy = load_policy(settings.policy_file)
-    name = f"audit_seed{seed}{'_stress' if late_share else ''}.sqlite"
-    sim = Simulation(cfg, policy, seed, ledger, labels, out / name, load_ops(), late_share)
+    tag = ("_stress" if late_share else "") + ("" if reminders else "_noreminders")
+    ops = load_ops()
+    if not reminders:  # the before/after comparison for ADR-042
+        ops = ops.model_copy(update={"reminder_days": []})
+        cfg = cfg | {"reminders": cfg["reminders"] | {"enabled": False}}
+    path = out / f"audit_seed{seed}{tag}.sqlite"
+    sim = Simulation(cfg, policy, seed, ledger, labels, path, ops, late_share)
     for when, request_id, proposals in police:
         sim.at(when, partial(sim.police, request_id, proposals))
     for row in alerts.to_dict("records"):
@@ -489,7 +533,10 @@ def release_section(runs: list[dict[str, Any]]) -> list[str]:
     lines = [
         "## Release-risk alerts (day 20 and 25 after referral, no police direction)",
         "",
-        f"Alerts raised: {_ms(_get(runs, 'release_risk_alerts'))} a seed.",
+        f"Alerts a seed: day 20 {_ms(_get(runs, 'release_risk_by_day', 'release_risk:day20'))}, "
+        f"day 25 {_ms(_get(runs, 'release_risk_by_day', 'release_risk:day25'))} (only when the "
+        "day-20 alert was not acted on); cases acted on "
+        f"{_ms(_get(runs, 'release_risk_acted'))}.",
         "",
         "| mule money released, by reason | ₹ | cases | alerted ₹ | alerted cases |",
         "|---|---|---|---|---|",
@@ -535,8 +582,31 @@ def escalation_section(
     return lines
 
 
+def reminder_section(runs: list[dict[str, Any]], without: list[dict[str, Any]]) -> list[str]:
+    """Genuine money held at day 90 with and without the day-4/6 reminders (ADR-042)."""
+    rows = [
+        ("₹ held on genuine accounts at day 90", "genuine_held_day90", True),
+        ("genuine held cases with no or late reply", "genuine_late_or_none", False),
+        ("median days hold to release, genuine explained", "genuine_explained_release_days", False),
+    ]
+    lines = [
+        "## Customer reminders (day 4 and 6 of the explanation window)",
+        "",
+        "| | without reminders | with reminders |",
+        "|---|---|---|",
+    ]
+    for label, key, money in rows:
+        lines.append(
+            f"| {label} | {_ms(_get(without, key), money)} | {_ms(_get(runs, key), money)} |"
+        )
+    return lines
+
+
 def report(
-    runs: list[dict[str, Any]], stress: list[dict[str, Any]] | None = None, late: float = 0.0
+    runs: list[dict[str, Any]],
+    stress: list[dict[str, Any]] | None = None,
+    late: float = 0.0,
+    without: list[dict[str, Any]] | None = None,
 ) -> str:
     """Markdown summary over seeds (normal run; stress run for escalations)."""
     states = sorted({s for r in runs for s in r["states"]})
@@ -587,6 +657,7 @@ def report(
         "",
         *harm_section(runs),
         "",
+        *(reminder_section(runs, without) + [""] if without else []),
         *release_section(runs),
         "",
         *(escalation_section(runs, stress, late) + [""] if stress else []),
@@ -616,8 +687,9 @@ def main() -> None:
     late = float(cfg["stress_late_share"])
     runs = [run_seed(settings, int(s), out) for s in cfg["seeds"]]
     stress = [run_seed(settings, int(s), out, late) for s in cfg["seeds"]]
-    (out / "report.md").write_text(report(runs, stress, late))
-    payload = {"normal": runs, "stress": stress}
+    without = [run_seed(settings, int(s), out, 0.0, reminders=False) for s in cfg["seeds"]]
+    (out / "report.md").write_text(report(runs, stress, late, without))
+    payload = {"normal": runs, "stress": stress, "no_reminders": without}
     (out / "metrics.json").write_text(json.dumps(payload, indent=1, default=str))
     print((out / "report.md").read_text())
 

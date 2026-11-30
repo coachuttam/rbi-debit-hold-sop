@@ -37,6 +37,9 @@ police_direction:
   late_share: 0.20               # directions arriving after the window (may meet a released case)
   late_day: [31, 60]
   continue_share: 0.80           # the rest direct release
+release_risk_action:             # staff response to the day-20 release-risk alert (ADR-042)
+  share: 0.70                    # act (chase police, consider an STR) on this share of alerts
+  after_days: [0.5, 3]
 grievance:
   share: {genuine: 0.40, mule: 0.10}   # held customers who complain (R13)
   file_day: [1, 20]

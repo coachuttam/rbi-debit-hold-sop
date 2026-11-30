@@ -133,6 +133,7 @@ class SopCase:
     close_reason: str | None = None
     alerts: list[tuple[str, datetime]] = field(default_factory=list)  # escalations, release risk
     reminders: list[tuple[int, datetime]] = field(default_factory=list)  # (window day, sent)
+    acted: dict[str, datetime] = field(default_factory=dict)  # alert -> when staff acted
     missed: list[str] = field(default_factory=list)
     history: list[tuple[datetime, str, str]] = field(default_factory=list)
 
@@ -422,9 +423,17 @@ class SopEngine:
         scored = (case.score or 0.0) >= risk.min_score
         if case.state == State.EDD_IN_PROGRESS and referral is not None and scored:
             for day in risk.days_after_referral:
+                if any(a.startswith("release_risk") for a in case.acted):
+                    break  # a later alert only if no earlier one was acted on (ADR-042)
                 if now >= due_after(referral, day - 1):  # start of day `day` after referral
                     message = "no police direction: chase police; file STR before day-31 release"
                     self._alert(case, f"release_risk:day{day}", message)
+
+    def act_on_alert(self, case_id: str, alert: str, action: str, actor: str) -> None:
+        """Staff record what they did about an alert (e.g. chased police, filed an STR)."""
+        case = self.cases[case_id]
+        case.acted[alert] = self.clock.now()
+        self._log(case, actor, "ALERT_ACTED", {"alert": alert, "action": action})
 
     def poll(self) -> None:
         """Alerts only (escalations, release risk); safe to run any time, e.g. hourly."""
