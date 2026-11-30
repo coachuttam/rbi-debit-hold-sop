@@ -20,6 +20,7 @@ from mule_sop.detection import behaviour
 from mule_sop.detection.dataset import assign_split, build_panel, feature_columns, score_dates
 from mule_sop.detection.evaluate import GROUPS, evaluate, rules_score
 from mule_sop.detection.fusion import fit_fusion, fuse, fused_reasons, pushes, risk_score
+from mule_sop.detection.leakage import is_simulated, provenance_probe
 from mule_sop.detection.params import DetectionParams, load_detection_params
 from mule_sop.simulator.ibm import load_ibm_sample
 from mule_sop.simulator.params import load_params
@@ -90,13 +91,16 @@ def _cell(values: list[float], pct: bool = False) -> str:
 
 
 def _table(
-    runs: list[dict[str, Any]], rows: list[tuple[str, str, bool]], cols: list[tuple[str, float]]
+    runs: list[dict[str, Any]],
+    rows: list[tuple[str, str, bool]],
+    cols: list[tuple[str, float]],
+    source: str = "results",
 ) -> list[str]:
     """Markdown table: one row per (label, metric, pct), one column per (method, budget)."""
     head = [m if len({b for _, b in cols}) == 1 else f"{m} @{b:.1%}" for m, b in cols]
     lines = ["| | " + " | ".join(head) + " |", "|---" * (len(cols) + 1) + "|"]
     for label, key, pct in rows:
-        cells = [_cell([r["results"][m][b].get(key, np.nan) for r in runs], pct) for m, b in cols]
+        cells = [_cell([r[source][m][b].get(key, np.nan) for r in runs], pct) for m, b in cols]
         lines.append(f"| {label} | " + " | ".join(cells) + " |")
     return lines
 
@@ -174,6 +178,42 @@ def report(runs: list[dict[str, Any]], det: DetectionParams) -> str:
     )  # fmt: skip
     lines += ["", f"## Look-alike false-positive rate by occupation and age ({b0:.1%})", ""]
     lines += _table(runs, [(o, f"fp_lookalike_{o}", True) for o in occupations], at_b0)
+    aucs = [r["probe"]["auc"] for r in runs]
+    lines += [
+        "",
+        "## Leakage probe: simulated vs IBM accounts",
+        "",
+        'LightGBM predicting "simulated account" from the model inputs (behaviour features +',
+        "profile score) on genuine accounts only; out-of-fold AUC, GroupKFold by account.",
+        "0.5 = no provenance cue.",
+        "",
+        f"- AUC: {_cell(aucs)}; simulated share of probe rows: "
+        f"{_cell([r['probe']['simulated_share'] for r in runs], pct=True)}",
+        f"- top probe features (seed {seeds[0]}, gain share): {runs[0]['probe']['top_features']}",
+    ]
+    lines += [
+        "",
+        f"## Simulated accounts only ({b0:.1%} of active simulated accounts/day)",
+        "",
+        "Same models, ranked only among simulated accounts (synthetic mules vs synthetic",
+        "look-alikes and synthetic normals), so the provenance cue above cannot help.",
+        "",
+    ]
+    lines += _table(
+        runs,
+        [
+            ("median days first credit to flag", "median_days_first_credit_to_flag", False),
+            ("recall, fast", "recall_fast", True),
+            ("recall, slow_drain (held out)", "recall_slow_drain", True),
+            ("precision", "precision", True),
+            ("flags per day", "flags_per_day", False),
+            ("active mule accounts per day", "active_mules_per_day", False),
+            ("FP rate, look-alikes", "fp_rate_lookalike", True),
+            ("FP rate, synthetic normal", "fp_rate_normal", True),
+        ],
+        at_b0,
+        source="results_simulated",
+    )
     lines += ["", f"## Example fused scores and reasons (seed {seeds[0]})", ""]
     for e in runs[0]["examples"]:
         lines.append(
@@ -207,6 +247,11 @@ def run_seed(settings: Settings, seed: int) -> dict[str, Any]:
         m: {b: evaluate(test, col, b, first_credit) for b in det.evaluation.budgets}
         for m, col in METHODS.items()
     }
+    simulated = test[is_simulated(test["account_id"]) == 1]  # provenance cannot help here
+    results_simulated = {
+        m: {b: evaluate(simulated, col, b, first_credit) for b in det.evaluation.budgets}
+        for m, col in METHODS.items()
+    }
     train = panel[panel["split"] == "train"]
     coef = extras["fusion"].named_steps["lr"].coef_[0]
     counts = {
@@ -222,8 +267,10 @@ def run_seed(settings: Settings, seed: int) -> dict[str, Any]:
     return {
         "seed": seed,
         "results": results,
+        "results_simulated": results_simulated,
         "counts": counts,
         "examples": examples(test, extras, det),
+        "probe": provenance_probe(panel, [*extras["cols"], "profile_score"], seed),
     }
 
 
