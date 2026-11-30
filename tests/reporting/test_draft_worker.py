@@ -5,7 +5,12 @@ from datetime import datetime
 from pathlib import Path
 
 from mule_sop.reporting.draft_worker import DraftWorker
-from mule_sop.reporting.str_draft import load_str_settings
+from mule_sop.reporting.str_draft import (
+    ContextOverflow,
+    draft_str,
+    load_str_settings,
+    ollama_request,
+)
 from mule_sop.workflow.audit import AuditStore
 from mule_sop.workflow.calendar import ManualClock
 from mule_sop.workflow.engine import SopEngine
@@ -58,3 +63,41 @@ def test_checkpoint_resumes_without_redrafting(tmp_path: Path) -> None:
     second.wait()
     again = second.ready[pkg.case_id]
     assert again.resumed and again.draft == first.ready[pkg.case_id].draft
+
+
+def test_request_uses_small_context_and_unloads_model() -> None:
+    s = load_str_settings(ROOT / "configs/str.yaml")
+    body = ollama_request([{"role": "user", "content": "x"}], s.model, s)
+    assert body["options"] == {"num_ctx": 4096} and body["keep_alive"] == 0
+    assert body["stream"] is False
+
+
+def test_context_overflow_falls_back_to_template_grounds() -> None:
+    def overflow(_messages: list[dict[str, str]]) -> str:
+        raise ContextOverflow("4096 tokens used of num_ctx 4096")
+
+    d = draft_str(package(), load_str_settings(ROOT / "configs/str.yaml"), overflow)
+    assert d.source == "template" and d.grounds
+
+
+def test_checkpoint_ignored_when_settings_change(tmp_path: Path) -> None:
+    s = load_str_settings(ROOT / "configs/str.yaml")
+    seen: list[bool] = []
+
+    def chat(_messages: list[dict[str, str]]) -> str:
+        return "Victim account SIM-VIC000045 paid ₹25,312.50 to SIM-MULE000123. [F02]"
+
+    first = DraftWorker(lambda c: package(), s, chat, checkpoint=tmp_path)
+    first.jobs.put((package(), 0.0))
+    first.wait()
+    bigger = s.model_copy(update={"num_ctx": 8192})
+    second = DraftWorker(
+        lambda c: package(),
+        bigger,
+        chat,
+        checkpoint=tmp_path,
+        on_ready=lambda r: seen.append(r.resumed),
+    )
+    second.jobs.put((package(), 0.0))
+    second.wait()
+    assert seen == [False]  # redrafted, and on_ready ran for it

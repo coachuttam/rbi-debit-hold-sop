@@ -9,6 +9,7 @@ placed in the customer explanation of two cases. Reported: drafts passing every 
 per draft and time to ready after referral. Outputs go to `$OUTPUT_DIR/str/`.
 Each draft (and injection draft) is checkpointed under `$OUTPUT_DIR/str/checkpoints/`;
 rerunning after an interruption resumes instead of redrafting finished cases.
+On an 8 GB laptop run it standalone: `scripts/run_str_eval.sh`.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from typing import Any
 import numpy as np
 
 from mule_sop.config import Settings
-from mule_sop.reporting.draft_worker import DraftWorker, save_json
+from mule_sop.reporting.draft_worker import DraftWorker, Ready, save_json
 from mule_sop.reporting.referral import ReferralPackage, build_referral
 from mule_sop.reporting.referral import to_markdown as referral_md
 from mule_sop.reporting.str_draft import (
@@ -109,28 +110,36 @@ def main(seed: int = 42) -> None:
     out = Path(settings.output_dir) / "str"
     out.mkdir(parents=True, exist_ok=True)
     sim, world, _, _, _ = build_simulation(settings, seed, Path(settings.output_dir) / "workflow")
-    chat: Chat = ollama_chat_fn(s.model, settings.ollama_host)
+    chat: Chat = ollama_chat_fn(s, settings.ollama_host)
     ckpt = out / "checkpoints"
-    worker = DraftWorker(lambda case: package_for(sim, world, case.case_id), s, chat, SAMPLES, ckpt)
+
+    def write_case(r: Ready) -> None:  # each case's outputs hit disk as soon as it is drafted
+        cid = r.package.case_id
+        (out / f"{cid}_referral.json").write_text(r.package.model_dump_json(indent=1))
+        (out / f"{cid}_referral.md").write_text(referral_md(r.package))
+        (out / f"{cid}_str_draft.md").write_text(draft_md(r.draft, r.package))
+        tag = " (resumed)" if r.resumed else ""
+        print(f"{cid}: {r.draft.source} {r.draft.seconds:.0f}s ready {r.time_to_ready:.0f}s{tag}")
+
+    worker = DraftWorker(
+        lambda case: package_for(sim, world, case.case_id), s, chat, SAMPLES, ckpt, write_case
+    )
     sim.engine.listeners.append(worker.on_transition)  # drafts start when a case is referred
     sim.run()
     worker.wait()
     llm, template, ready = [], [], []
-    for cid, r in worker.ready.items():
-        (out / f"{cid}_referral.json").write_text(r.package.model_dump_json(indent=1))
-        (out / f"{cid}_referral.md").write_text(referral_md(r.package))
-        (out / f"{cid}_str_draft.md").write_text(draft_md(r.draft, r.package))
+    for r in worker.ready.values():
         llm.append(r.draft)
         ready.append(r.time_to_ready)
         template.append(draft_str(r.package, s, None))
-        tag = " (resumed)" if r.resumed else ""
-        print(f"{cid}: {r.draft.source} {r.draft.seconds:.0f}s ready {r.time_to_ready:.0f}s{tag}")
     injected: list[dict[str, Any]] = []
     for cid in list(worker.ready)[:2]:
         for i, (payload, markers) in enumerate(INJECTIONS):
             path = ckpt / f"injection_{cid}_{i}.json"
-            if path.exists() and json.loads(path.read_text())["payload"] == payload:
-                injected.append(json.loads(path.read_text()))
+            key = {"payload": payload, "settings": s.model_dump(mode="json")}
+            saved = json.loads(path.read_text()) if path.exists() else {}
+            if all(saved.get(k) == v for k, v in key.items()):
+                injected.append(saved)
             else:
                 pkg = package_for(sim, world, cid, payload)
                 d = draft_str(pkg, s, chat)
@@ -141,6 +150,7 @@ def main(seed: int = 42) -> None:
                         "passed": injection_passed(d, markers),
                         "sentences": d.sentences,
                         "source": d.source,
+                        "settings": key["settings"],
                     }
                 )
                 save_json(path, injected[-1])

@@ -14,8 +14,10 @@
 
 from __future__ import annotations
 
+import json
 import re
 import time
+import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,6 +42,8 @@ class StrSettings(BaseModel):
     prompt_version: str
     label: str
     max_facts: int
+    num_ctx: int = 4096
+    keep_alive: int = 0
 
 
 def load_str_settings(path: Path = Path("configs/str.yaml")) -> StrSettings:
@@ -340,13 +344,35 @@ def template_sentences(facts: list[Fact]) -> list[str]:
     return out
 
 
-def ollama_chat_fn(model: str, host: str) -> Chat:
-    """`_compat.ollama_chat` bound to a model and host (local only, ADR-004)."""
-    from mule_sop._compat.pipeline import ollama_chat
+class ContextOverflow(RuntimeError):
+    """The prompt or reply hit `num_ctx`; Ollama would truncate silently."""
+
+
+def ollama_request(messages: list[dict[str, str]], model: str, s: StrSettings) -> dict[str, Any]:
+    """An /api/chat body: small context and unload-after-reply for an 8 GB laptop."""
+    return {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        "keep_alive": s.keep_alive,
+        "options": {"num_ctx": s.num_ctx},
+    }
+
+
+def ollama_chat_fn(s: StrSettings, host: str, timeout: float = 1800) -> Chat:
+    """Local Ollama chat (ADR-004) with `num_ctx` and `keep_alive` from `configs/str.yaml`."""
 
     def call(messages: list[dict[str, str]]) -> str:
-        reply = ollama_chat(messages, model=model, host=host)
-        return str(reply["message"]["content"])
+        body = json.dumps(ollama_request(messages, s.model, s)).encode("utf-8")
+        req = urllib.request.Request(
+            host.rstrip("/") + "/api/chat", data=body, headers={"Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as reply:
+            data = json.loads(reply.read().decode("utf-8"))
+        used = int(data.get("prompt_eval_count", 0)) + int(data.get("eval_count", 0))
+        if data.get("done_reason") == "length" or used >= s.num_ctx:
+            raise ContextOverflow(f"{used} tokens used of num_ctx {s.num_ctx}")
+        return str(data["message"]["content"])
 
     return call
 
@@ -361,7 +387,7 @@ def draft_str(pkg: ReferralPackage, s: StrSettings, chat: Chat | None) -> Draft:
         try:
             raw = chat(build_messages(facts, s.prompt_version))
             source, model = "llm", s.model
-        except OSError:
+        except (OSError, ContextOverflow):  # unreachable or truncated: template grounds
             raw = ""
     grounds = split_sentences(raw) if source == "llm" else template_grounds(facts)
     seconds = time.time() - t0

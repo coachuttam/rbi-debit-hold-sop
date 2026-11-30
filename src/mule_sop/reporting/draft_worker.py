@@ -6,8 +6,9 @@ consistent with the case at referral) and queued. One worker thread drafts in or
 from queueing to a finished draft (queue wait + generation).
 
 With `checkpoint` set, each finished draft is saved as `<case_id>.json` (atomic write);
-a rerun restores a case instead of redrafting it when its saved package is identical,
-so an interrupted evaluation resumes where it stopped.
+a rerun restores a case instead of redrafting it when its saved package and draft
+settings (model, prompt, context) are identical, so an interrupted evaluation resumes
+where it stopped. `on_ready` runs as each case finishes, to write its outputs at once.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import os
 import queue
 import threading
 import time
+import traceback
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -50,6 +52,7 @@ class DraftWorker:
         chat: Chat | None,
         limit: int | None = None,
         checkpoint: Path | None = None,
+        on_ready: Callable[[Ready], None] | None = None,
     ) -> None:
         self.build_package, self.settings, self.chat, self.limit = (
             build_package,
@@ -59,7 +62,7 @@ class DraftWorker:
         )
         self.jobs: queue.Queue[tuple[ReferralPackage, float]] = queue.Queue()
         self.ready: dict[str, Ready] = {}
-        self.checkpoint = checkpoint
+        self.checkpoint, self.on_ready = checkpoint, on_ready
         if checkpoint is not None:
             checkpoint.mkdir(parents=True, exist_ok=True)
         self.queued = 0
@@ -77,14 +80,16 @@ class DraftWorker:
         while True:
             pkg, queued_at = self.jobs.get()
             try:
-                restored = self._restore(pkg)
-                if restored is not None:
-                    self.ready[pkg.case_id] = restored
-                    continue
-                draft = draft_str(pkg, self.settings, self.chat)
-                r = Ready(pkg, draft, queued_at, time.time())
+                r = self._restore(pkg)
+                if r is None:
+                    draft = draft_str(pkg, self.settings, self.chat)
+                    r = Ready(pkg, draft, queued_at, time.time())
+                    self._save(r)
                 self.ready[pkg.case_id] = r
-                self._save(r)
+                if self.on_ready is not None:
+                    self.on_ready(r)
+            except Exception:  # keep the worker alive; a rerun redrafts the missing case
+                traceback.print_exc()
             finally:
                 self.jobs.task_done()
 
@@ -97,6 +102,7 @@ class DraftWorker:
             save_json(
                 path,
                 {
+                    "settings": self.settings.model_dump(mode="json"),
                     "package": r.package.model_dump(mode="json"),
                     "draft": asdict(r.draft),
                     "time_to_ready": r.time_to_ready,
@@ -108,8 +114,9 @@ class DraftWorker:
         if path is None or not path.exists():
             return None
         saved = json.loads(path.read_text())
-        if saved["package"] != pkg.model_dump(mode="json"):
-            return None  # the case changed since the checkpoint: draft it again
+        same = saved.get("settings") == self.settings.model_dump(mode="json")
+        if not same or saved["package"] != pkg.model_dump(mode="json"):
+            return None  # the case or the draft settings changed: draft it again
         return Ready(pkg, Draft(**saved["draft"]), 0.0, saved["time_to_ready"], resumed=True)
 
     def wait(self) -> None:
