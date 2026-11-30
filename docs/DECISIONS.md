@@ -359,6 +359,21 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 
 **Resolved (owner, after review):** the final text says "promptly", not "immediately". `notice.digital_deadline_hours: 4` is the bank's interpretation (VERIFY against official text), with an escalation at 2 hours if the notice isn't sent (`configs/workflow.yaml`). Physical notices keep the 24 h escalation. The engine's `poll()` runs alerts at any time; the simulation polls hourly. REGULATORY.md R4 is updated.
 
+## ADR-042: Customer reminders, gated day-25 alert, rerun after the R4 fix (30 Nov 2026)
+**Decision:**
+- **Reminders:** sent on day 4 and day 6 of the explanation window (`configs/workflow.yaml` `reminder_days`), by SMS or letter depending on contact, with a `render_reminder` template. In the simulator, reminders turn 30% of would-be non-replies into replies and 40% of late replies into on-time ones (`workflow_sim.yaml` `reminders`; modest assumptions).
+- **Gated day-25 alert:** raised only if the day-20 alert wasn't acted on. Staff record actions with `act_on_alert`; in the simulator they act on 70% of alerts within 0.5–3 days.
+- **R4 fix:** digital notices are due within 4 hours and escalated at 2 hours; the simulation polls alerts hourly.
+
+**Results (5 seeds, mean ± sd; normal + stress + no-reminder runs: 661 s, 961 MB):**
+- **Deadlines missed:** normal run 0. Stress run 48.0 ± 11.5, **all escalated beforehand** (14 of 41 before the R4 fix, ADR-041).
+- **Reminders, without → with** (same code and seeds; the "without" ₹10.2L differs from ADR-041's ₹6.0L because the random draws changed):
+  - genuine ₹ held at day 90: ₹10.2L → **₹4.0L**;
+  - genuine held cases with no or late reply: 16.6 → 11.0;
+  - median hold → release for genuine customers who explained: 6.7 → 7.6 days (prompted replies arrive on days 4–7).
+  - Side effect: more mules reply too, and bank-decision releases of mule money are ₹5.6L.
+- **Release-risk alerts a seed:** 213.8 on day 20 and 61.4 on day 25; 186 cases acted on. All ₹6.3L released at day 31 under R10 was alerted; of the ₹19.6L of mule money released overall, ₹10.8L was alerted.
+
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010).
