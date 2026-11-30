@@ -116,6 +116,7 @@ class Simulation:
         self._seq = 0
         self._followed: set[str] = set()
         self._alerts_seen: set[tuple[str, str]] = set()
+        self.sources: dict[str, list[dict[str, Any]]] = {}  # case -> what led to it (Step 7)
 
     # -- plumbing -----------------------------------------------------------------------
     def _balance(self, account: str, when: datetime) -> float:
@@ -169,6 +170,11 @@ class Simulation:
                 )  # fmt: skip
             except SopError:
                 continue
+            self.sources.setdefault(case.case_id, []).append(
+                {"kind": "police", "request_id": request_id, "amount": prop.amount,
+                 "confidence": prop.confidence, "trace_path": prop.trace_path,
+                 "reasons": prop.reasons}
+            )  # fmt: skip
             self._approve_later(case.case_id, request_id, prop.likely_innocent)
 
     def alert(self, row: dict[str, Any]) -> None:
@@ -187,6 +193,10 @@ class Simulation:
             self.engine.propose(case.case_id, self.staff("maker"), amount, source, reasons)
         except SopError:
             return
+        self.sources.setdefault(case.case_id, []).append(
+            {"kind": "bank", "alert_id": source, "score": score, "amount": amount,
+             "alert_date": str(row["score_date"]), "reasons": reasons}
+        )  # fmt: skip
         self._approve_later(case.case_id, source, False)
 
     def check(self, case_id: str, source: str, review_flag: bool) -> None:
@@ -443,11 +453,10 @@ def metrics(sim: Simulation, end: datetime) -> dict[str, Any]:
     }
 
 
-def run_seed(
+def build_simulation(
     settings: Settings, seed: int, out: Path, late_share: float = 0.0, reminders: bool = True
-) -> dict[str, Any]:
-    """Simulate the world, build both feeds, run 90 days, return metrics."""
-    t0 = time.time()
+) -> tuple[Simulation, SimResult, dict[str, Any], int, int]:
+    """The world, both feeds and a ready-to-run Simulation (also used by Step 7)."""
     cfg = load_yaml(CONFIG)
     start, span = pd.Timestamp(cfg["start"]), float(cfg["span_days"])
     params = load_params(settings.simulator_file).model_copy(update={"seed": seed}, deep=True)
@@ -469,12 +478,21 @@ def run_seed(
     for row in alerts.to_dict("records"):
         when = pd.Timestamp(str(row["score_date"])).to_pydatetime() + timedelta(hours=9)
         sim.at(when, partial(sim.alert, {str(k): v for k, v in row.items()}))
+    return sim, world, cfg, len(police), len(alerts)
+
+
+def run_seed(
+    settings: Settings, seed: int, out: Path, late_share: float = 0.0, reminders: bool = True
+) -> dict[str, Any]:
+    """Simulate the world, build both feeds, run 90 days, return metrics."""
+    t0 = time.time()
+    sim, _, cfg, n_police, n_alerts = build_simulation(settings, seed, out, late_share, reminders)
     sim.run()
     end = datetime.fromisoformat(cfg["start"]) + timedelta(days=cfg["horizon_days"])
     result = metrics(sim, end)
     result.update(
-        {"seed": seed, "seconds": round(time.time() - t0), "alerts": len(alerts),
-         "police_requests": len(police)}
+        {"seed": seed, "seconds": round(time.time() - t0), "alerts": n_alerts,
+         "police_requests": n_police}
     )  # fmt: skip
     return result
 

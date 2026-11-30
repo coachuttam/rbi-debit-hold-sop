@@ -14,6 +14,7 @@ Reused (aml-pipeline paths):
 - src/features_base.py   `build_features`, `add_account_codes`: velocity, degree, in/out
 - src/features_extra.py  `build_extra_features`: per-txn new-partner counts
 - src/typology_rules.py  `RuleSettings`, `is_hub`, `payers`, `payees`: hub / fan-in rule
+- src/fact_check.py      `check_note`: facts in a note must be in its evidence (STR draft)
 - src/model.py           `train_detector`: LightGBM transaction detector (Phase E recipe)
 - src/reasons.py         `reason_text`, `strength_label`: SHAP reason -> plain sentence
 """
@@ -28,6 +29,7 @@ from src.data import (
     load_in_multignn_order,
 )
 from src.evidence_flow import flow_selection
+from src.fact_check import check_note
 from src.features_base import add_account_codes, build_features
 from src.features_extra import build_extra_features
 from src.gnn_scores import (
@@ -42,6 +44,7 @@ from src.reasons import reason_text, strength_label
 from src.typology_rules import RuleSettings, is_hub, payees, payers
 
 __all__ = [
+    "check_note",
     "DaySplit",
     "train_detector",
     "RuleSettings",
