@@ -1,0 +1,79 @@
+"""Tracing evaluation against the simulator's taint ground truth (ADR-038).
+
+Per police request, at its trace time (`received_ts`):
+
+- tainted still in system: the complaint's own victim money still sitting in accounts;
+- tainted held: sum over held accounts of min(hold, that account's true taint from the
+  complaint);
+- innocent ₹ held: hold beyond the account's true taint from **all** complaints (other
+  victims' money frozen under a complaint is not innocent);
+- innocent accounts held: held accounts not labelled mule (and how many were flagged
+  likely innocent); accounts held.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pandas as pd
+
+from mule_sop.schemas import HoldProposal, Label
+
+
+def taint_events(taint: pd.DataFrame, txns: pd.DataFrame) -> pd.DataFrame:
+    """Taint rows with time and both accounts; the victim side of each origin is dropped."""
+    j = taint.merge(txns[["txn_id", "ts", "from_acct", "to_acct"]], on="txn_id")
+    inflow = j.assign(account=j["to_acct"], delta=j["amount"])
+    onward = j[j["txn_id"] != j["source_txn"]]
+    outflow = onward.assign(account=onward["from_acct"], delta=-onward["amount"])
+    cols = ["ts", "source_txn", "account", "delta"]
+    return pd.concat([inflow[cols], outflow[cols]], ignore_index=True)
+
+
+def true_taint(events: pd.DataFrame, until: pd.Timestamp, source: str | None = None) -> pd.Series:
+    """Tainted money per account at `until` (one complaint's source, or all)."""
+    e = events[events["ts"] <= until]
+    if source is not None:
+        e = e[e["source_txn"] == source]
+    held: pd.Series = e.groupby("account")["delta"].sum().clip(lower=0.0)
+    return held[held > 0.005]
+
+
+def score_holds(
+    holds: list[HoldProposal], own: pd.Series, every: pd.Series, labels: pd.Series
+) -> dict[str, float]:
+    """Metrics for one request's proposals."""
+    out = {
+        "tainted_in_system": float(own.sum()),
+        "tainted_held": 0.0,
+        "innocent_inr_held": 0.0,
+        "held_inr": 0.0,
+        "accounts_held": 0.0,
+        "innocent_accounts_held": 0.0,
+        "innocent_flagged": 0.0,
+        "mules_flagged_innocent": 0.0,
+    }
+    for h in holds:
+        if h.amount <= 0:
+            continue
+        mule = labels.get(h.account_id) == Label.MULE.value
+        out["held_inr"] += h.amount
+        out["accounts_held"] += 1
+        out["tainted_held"] += min(h.amount, float(own.get(h.account_id, 0.0)))
+        out["innocent_inr_held"] += max(0.0, h.amount - float(every.get(h.account_id, 0.0)))
+        out["innocent_accounts_held"] += 0 if mule else 1
+        out["innocent_flagged"] += 1 if (not mule and h.likely_innocent) else 0
+        out["mules_flagged_innocent"] += 1 if (mule and h.likely_innocent) else 0
+    return out
+
+
+def summarise(per_request: list[dict[str, Any]]) -> dict[str, float]:
+    """Totals over requests, plus the capture ratio (tainted held / still in system)."""
+    frame = pd.DataFrame(per_request)
+    totals = frame.drop(columns=["request_id"], errors="ignore").sum(numeric_only=True)
+    out = {str(k): float(v) for k, v in totals.items()}
+    out["capture"] = (
+        out["tainted_held"] / out["tainted_in_system"] if out["tainted_in_system"] else 0.0
+    )
+    out["requests"] = float(len(frame))
+    return out

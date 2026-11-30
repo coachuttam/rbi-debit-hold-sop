@@ -247,7 +247,7 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 **Decision:** `tracing/hold.py` turns a trace into one `HoldProposal` per account still holding traced money.
 - **Hold:** min(traced money still there, current balance). Scope comes from the policy file (`hold.default_scope: amount`, R3).
 - **Reasons:** "₹3.0L of the ₹3.0L balance traced from complaint SIM-REQ000012 via 2 hops; confidence 0.72." plus the path. Amounts are in lakh/crore.
-- **Likely innocent (review before holding):** account age ≥ 180 days, at least 3 credits before the traced money, and traced share < 10% of its credits. The flag is a new field, `HoldProposal.likely_innocent`.
+- **Likely innocent (review before holding):** account age ≥ 180 days, credits on **at least 4 distinct days** before the traced money, and traced share < 10% of its credits. The flag is a new field, `HoldProposal.likely_innocent`. "Steady" was first defined as at least 3 prior credits, but that flagged 34 old dormant mule accounts in seed 42: a victim fan-in burst (≤ 3 days) looked like steady activity. Distinct days fixes that.
 - **Baseline `naive_holds`:** the full disputed amount (up to the balance) wherever the naive trace reached.
 
 Nothing is placed automatically (ADR-003).

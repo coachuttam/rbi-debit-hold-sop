@@ -37,7 +37,7 @@ def build(rows, opening):  # type: ignore[no-untyped-def]
 
 # Victim pays mule 5L; mule pays a layer 3.2L and spends 1.6L; layer pays a big merchant 20k.
 ROWS = [(1, "V", "M", 500_000.0), (2, "M", "L", 320_000.0), (3, "M", "X", 160_000.0)]
-ROWS += [(-50 + i, f"P{i}", "SHOP", 40_000.0) for i in range(10)]  # shop's genuine credits
+ROWS += [(-24 * (i + 1), f"P{i}", "SHOP", 40_000.0) for i in range(10)]  # credits on 10 days
 ROWS += [(4, "L", "SHOP", 20_000.0)]
 OPENING = {"V": 600_000.0, "M": 0.0, "SHOP": 2_000_000.0}
 OPEN = {"SHOP": T0 - pd.Timedelta(days=2_000), "M": T0 - pd.Timedelta(days=20)}
@@ -82,3 +82,13 @@ def test_naive_baseline_holds_full_amount_wherever_found() -> None:
 
 def test_scope_comes_from_policy() -> None:
     assert hold_scope(ROOT / "configs/policy/india_rbi_2026.yaml") == "amount"
+
+
+def test_a_fan_in_burst_is_not_steady_activity() -> None:
+    burst = [(-10 + i, f"VIC{i}", "OLDMULE", 30_000.0) for i in range(10)]  # one day of victims
+    rows = [*burst, (1, "V", "OLDMULE", 30_000.0)]
+    lg = build(rows, {"OLDMULE": 0.0})
+    r = trace(lg, f"T{len(burst):03d}", 30_000.0, at(10), P.trace_settings())
+    opened = {"OLDMULE": T0 - pd.Timedelta(days=1_000)}
+    (h,) = hold_proposals(r, lg, opened, "R", at(10), P)
+    assert not h.likely_innocent  # old account, small traced share, but no steady history

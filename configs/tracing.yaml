@@ -10,8 +10,14 @@ min_amount: 100                  # stop following a traced amount below this (ba
 
 likely_innocent:                 # "review before holding" flag (DESIGN.md §3 step 6)
   min_age_days: 180              # long account history
-  min_prior_credits: 3           # steady genuine activity: credits before the first traced one
+  min_prior_credit_days: 4       # steady activity: credits on >= 4 distinct days before the traced money
+                                 # (a mule fan-in burst spans <= 3 days, so it does not count; ADR-037)
   max_traced_share: 0.10         # traced funds below this share of the account's inflows
 
 baseline:                        # naive over-tracing: every onward transfer, full disputed amount held
   max_hops: 10
+
+evaluation:                      # simulated track only: IBM has no police requests (ADR-038)
+  start: "2022-09-01"
+  span_days: 10
+  seeds: [42, 43, 44, 45, 46]

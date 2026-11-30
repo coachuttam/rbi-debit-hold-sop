@@ -23,7 +23,7 @@ from mule_sop.tracing.trace import Rule, Traced, TraceResult, TraceSettings
 
 class InnocentSettings(BaseModel):
     min_age_days: float = Field(ge=0)
-    min_prior_credits: int = Field(ge=0)
+    min_prior_credit_days: int = Field(ge=0)
     max_traced_share: float = Field(gt=0, le=1)
 
 
@@ -96,17 +96,18 @@ def likely_innocent(
     state: Traced, account: str, ledger: Ledger, open_date: pd.Timestamp | None,
     until: pd.Timestamp, s: InnocentSettings,
 ) -> tuple[bool, str]:  # fmt: skip
-    """(flag, sentence): long history + steady prior credits + small traced share."""
+    """(flag, sentence): long history + credits on several days before + small traced share."""
     rows, amounts = _credits(ledger, account, int(until.value))
-    prior = int((rows < state.first_row).sum())
+    before = rows[rows < state.first_row]
+    prior = len(np.unique(ledger.ts[before] // (86_400 * 10**9)))  # distinct credit days
     share = state.received / amounts.sum() if amounts.sum() > 0 else 1.0
     age = (until - open_date).days if open_date is not None else 0
     flag = bool(
-        age >= s.min_age_days and prior >= s.min_prior_credits and share < s.max_traced_share
+        age >= s.min_age_days and prior >= s.min_prior_credit_days and share < s.max_traced_share
     )
     text = (
         f"Likely innocent - review before holding: account open {age / 365:.1f} years, "
-        f"{prior} other credits before the traced money, traced funds are {share:.0%} of "
+        f"credits on {prior} days before the traced money, traced funds are {share:.0%} of "
         "its credits."
     )
     return flag, text
