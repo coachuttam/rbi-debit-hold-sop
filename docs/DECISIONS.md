@@ -420,6 +420,18 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **GNN training labels:** 29-58% of test mules were an end of a laundering payment in the GNN's training days. All scored payments are from the test period.
 - **Reading:** on these rows, the PNA scores (trained on IBM laundering labels) add no measurable mule recall or precision to the fused score. `fusion.components.gnn` stays off.
 
+**GNN diagnostic: a diagnostic, not a result** (`python -m mule_sop.detection.gnn_eval --diagnostic`, `outputs/detection/gnn_diagnostic.md`; no tuning, no fusion change):
+- **Rows:** IBM-track test rows on 09-10 and 09-11 with all mules (no subsampling), seeds 42-46. That is about 9.4k account-date rows and 279 mule rows per seed (mule share about 3%, against 0.2% in the evaluation above). Mean ± sd over seeds, which share accounts.
+- **Separation, GNN max vs behaviour:**
+  - ROC-AUC: 0.784 ± 0.030 vs 0.887 ± 0.009.
+  - PR-AUC: 0.223 ± 0.035 vs 0.220 ± 0.026.
+  - Precision@100: 0.430 vs 0.368. Precision@500: 0.251 vs 0.220.
+- **Complementarity:**
+  - Spearman correlation is 0.235 on all rows and 0.379 on mule rows.
+  - Mule accounts in the top 1%, summed over seeds: 102 by the GNN only, 109 by behaviour only, 49 by both (of 902).
+- **Memorisation:** GNN ROC-AUC is lower for mules with GNN training-period labels (0.732) than for those without (0.829). Precision@100 is 0.226 vs 0.290 and PR-AUC 0.104 vs 0.189 (each group against all non-mules). This shows no sign that familiar accounts inflate the GNN.
+- **Reading (not a result):** on the full set of mules, the GNN score separates mules about as well as behaviour at the top of the ranking and largely flags different mules. The null in the evaluation above is consistent with too little power at 11-14 mules per seed. A powered evaluation would need more mules or more score dates; that is the owner's call.
+
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

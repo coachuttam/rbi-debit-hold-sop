@@ -4,7 +4,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from mule_sop.detection.gnn_eval import choose_weight, gnn_z, logit, overlap, score_with
+from mule_sop.detection.gnn_eval import (
+    choose_weight,
+    diagnose,
+    gnn_z,
+    logit,
+    overlap,
+    score_with,
+    separation,
+)
 from mule_sop.detection.params import GnnFusionSettings
 
 D1, D2 = pd.Timestamp("2022-09-10"), pd.Timestamp("2022-09-11")
@@ -69,3 +77,35 @@ def test_overlap_counts_shared_accounts_mules_and_training_labels() -> None:
     assert o["accounts_in_tuning_seeds"] == 0.5
     assert o["mules_in_tuning_seeds"] == 0.5
     assert o["mules_with_gnn_training_labels"] == 0.5
+
+
+def _rows() -> pd.DataFrame:
+    # 2 mules (m1 learned, m2 not) + 8 normals on one date; GNN ranks m1 top, behaviour m2 top
+    ids = ["m1", "m2", *[f"n{i}" for i in range(8)]]
+    return pd.DataFrame(
+        {
+            "account_id": ids,
+            "score_date": [D1] * 10,
+            "label": ["mule", "mule", *["normal"] * 8],
+            "gnn_score": [0.9, 0.1, *np.linspace(0.2, 0.5, 8)],
+            "behaviour_score": [0.1, 0.9, *np.linspace(0.2, 0.5, 8)],
+        }
+    )
+
+
+def test_separation_groups_leave_the_other_group_out() -> None:
+    rows = _rows()
+    learned = rows["account_id"] == "m1"
+    s = separation(rows, learned, "gnn_score")
+    assert s["positives"] == 1 and s["rows"] == 9  # m2 left out
+    assert s["roc_auc"] == 1.0 and s["precision_at_100"] == pytest.approx(1 / 9)
+    assert separation(rows, learned, "behaviour_score")["roc_auc"] == 0.0
+
+
+def test_diagnose_counts_complementary_top_mules() -> None:
+    out = diagnose(_rows(), seen={"m1"}, budget=0.1)  # top 1 row per date
+    top = out["top"]["all mules"]
+    assert (top["gnn_only"], top["behaviour_only"], top["both"]) == (1, 1, 0)
+    assert out["top"]["mules with GNN training labels"]["gnn_top"] == 1
+    assert out["top"]["mules without"]["behaviour_top"] == 1
+    assert -1.0 <= out["spearman"]["all rows"] <= 1.0

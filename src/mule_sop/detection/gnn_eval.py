@@ -1,5 +1,7 @@
 """GNN in IBM-track fusion (Step 8a, ADR-044): `python -m mule_sop.detection.gnn_eval`.
 
+`--diagnostic`: separation, complementarity and memorisation checks (report only).
+
 The GNN account scores come from Project 4's PNA source model on HI-Small's held-out test
 period only, each score date with an as-of graph (no trained-on payment, no look-ahead).
 They exist for the IBM-track test score dates 2022-09-10 and 09-11, not for train dates, so
@@ -18,14 +20,16 @@ training days (labels the GNN saw, on other payments).
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from sklearn.metrics import average_precision_score, roc_auc_score
 
 from mule_sop.config import Settings
-from mule_sop.detection.evaluate import evaluate
+from mule_sop.detection.evaluate import evaluate, flag
 from mule_sop.detection.params import GnnFusionSettings, load_detection_params
 from mule_sop.detection.run import prepare_seed
 from mule_sop.schemas import Label
@@ -221,5 +225,149 @@ def main() -> None:
     print((folder / "gnn_report.md").read_text())
 
 
+# --- Diagnostic (report only: no tuning, no fusion change) ---------------------------------
+
+SCORES = {"gnn": "gnn_score", "behaviour": "behaviour_score"}
+
+
+def separation(rows: pd.DataFrame, positive: pd.Series, score: str) -> dict[str, float]:
+    """ROC-AUC, PR-AUC, precision@100/@500 of one score; `positive` marks the mules counted.
+
+    Rows that are mules but not `positive` (the other memorisation group) are left out.
+    """
+    is_mule = rows["label"] == Label.MULE.value
+    keep = ~is_mule | positive
+    y, x = positive[keep].astype(int).to_numpy(), rows.loc[keep, score].to_numpy()
+    order = np.argsort(-x, kind="stable")
+    out = {"positives": float(y.sum()), "rows": float(len(y))}
+    both = 0 < y.sum() < len(y)
+    out["roc_auc"] = float(roc_auc_score(y, x)) if both else np.nan
+    out["pr_auc"] = float(average_precision_score(y, x)) if both else np.nan
+    for k in (100, 500):
+        out[f"precision_at_{k}"] = float(y[order[:k]].mean()) if len(y) else np.nan
+    return out
+
+
+def top_mules(rows: pd.DataFrame, score: str, budget: float) -> set[str]:
+    """Mule accounts in the top `budget` of a score on any score date."""
+    return _mules(flag(rows, score, budget))
+
+
+def diagnose(rows: pd.DataFrame, seen: set[str], budget: float = 0.01) -> dict[str, Any]:
+    """Separation per score and mule group, rank correlation, top-budget complementarity."""
+    is_mule = rows["label"] == Label.MULE.value
+    learned = rows["account_id"].isin(seen)
+    groups = {
+        "all mules": is_mule,
+        "mules with GNN training labels": is_mule & learned,
+        "mules without": is_mule & ~learned,
+    }
+    out: dict[str, Any] = {"separation": {}, "top": {}}
+    for group, positive in groups.items():
+        out["separation"][group] = {
+            name: separation(rows, positive, col) for name, col in SCORES.items()
+        }
+        mules = set(rows.loc[positive, "account_id"])
+        gnn = top_mules(rows, SCORES["gnn"], budget) & mules
+        beh = top_mules(rows, SCORES["behaviour"], budget) & mules
+        out["top"][group] = {
+            "mules": len(mules),
+            "gnn_top": len(gnn),
+            "behaviour_top": len(beh),
+            "gnn_only": len(gnn - beh),
+            "behaviour_only": len(beh - gnn),
+            "both": len(gnn & beh),
+        }
+    gnn_col, beh_col = SCORES["gnn"], SCORES["behaviour"]
+    rho = rows[gnn_col].corr(rows[beh_col], method="spearman")
+    rho_mules = rows.loc[is_mule, gnn_col].corr(rows.loc[is_mule, beh_col], method="spearman")
+    out["spearman"] = {"all rows": float(rho), "mule rows": float(rho_mules)}
+    return out
+
+
+def diagnostic_report(by_seed: dict[int, dict[str, Any]], dates: list[str]) -> str:
+    seeds = sorted(by_seed)
+    first = by_seed[seeds[0]]
+    lines = [
+        "# GNN diagnostic, IBM track (ADR-044): diagnostic, not a result",
+        "",
+        f"Rows: IBM-track **test** rows (test groups, unseen by the behaviour model) on "
+        f"{', '.join(dates)}, **all** mules (no subsampling), seeds {seeds}. Unit: account-date "
+        "row. GNN = max PNA score over the account's test-period payments in [D-7d, D) "
+        "(as-of graphs); behaviour = LightGBM log-odds. No tuning, no fusion change. "
+        "Mean ± sd over seeds (seeds share accounts, so they are not independent).",
+        "",
+    ]
+    metrics = ["roc_auc", "pr_auc", "precision_at_100", "precision_at_500"]
+    for group in first["separation"]:
+        n = [by_seed[s]["separation"][group]["gnn"]["positives"] for s in seeds]
+        rows_n = [by_seed[s]["separation"][group]["gnn"]["rows"] for s in seeds]
+        lines += [
+            f"## Separation: {group} (mule rows {_mean_sd(n)}, rows {_mean_sd(rows_n)})",
+            "",
+            "| Score | ROC-AUC | PR-AUC | Precision@100 | Precision@500 |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for name in SCORES:
+            cells = [
+                _mean_sd([by_seed[s]["separation"][group][name][m] for s in seeds]) for m in metrics
+            ]
+            lines.append(f"| {name} | " + " | ".join(cells) + " |")
+        lines.append("")
+    lines += [
+        "## Complementarity",
+        "",
+        "Spearman correlation, GNN vs behaviour: all rows "
+        + _mean_sd([by_seed[s]["spearman"]["all rows"] for s in seeds])
+        + "; mule rows "
+        + _mean_sd([by_seed[s]["spearman"]["mule rows"] for s in seeds])
+        + ".",
+        "",
+        "Mule accounts in the top 1% of each score (per score date, either date), summed over"
+        " seeds:",
+        "",
+        "| Group | Mules | GNN top 1% | Behaviour top 1% | GNN only | Behaviour only | Both |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    keys = ["mules", "gnn_top", "behaviour_top", "gnn_only", "behaviour_only", "both"]
+    for group in first["top"]:
+        sums = [sum(by_seed[s]["top"][group][k] for s in seeds) for k in keys]
+        lines.append(f"| {group} | " + " | ".join(f"{v:,}" for v in sums) + " |")
+    lines += [
+        "",
+        "Memorisation groups: a mule 'with GNN training labels' was an end of a laundering "
+        "payment in the GNN's training days (09-01..09-06); its scored payments are still all "
+        "from the test period. Each group's metrics use that group's mules against all "
+        "non-mule rows (the other group's mules left out).",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def diagnostic_main() -> None:
+    settings = Settings()
+    det = load_detection_params()
+    s = det.gnn_fusion
+    gnn = pd.read_parquet(Path(settings.output_dir) / s.scores_file)
+    dates = sorted(gnn["score_date"].unique())
+    seen = laundering_before(settings.local_ibm_csv, GNN_TRAIN_END)
+    by_seed: dict[int, dict[str, Any]] = {}
+    for seed in det.evaluation.seeds:
+        r = prepare_seed(settings, seed, "ibm")
+        rows = r.test[r.test["score_date"].isin(dates)].reset_index(drop=True)
+        keyed = gnn.set_index(["account_id", "score_date"])[s.column]
+        idx = pd.MultiIndex.from_frame(rows[["account_id", "score_date"]])
+        rows["gnn_score"] = keyed.reindex(idx).to_numpy()
+        coverage = float(rows["gnn_score"].notna().mean())
+        rows["gnn_score"] = rows["gnn_score"].fillna(0.0)  # no test-period payment: lowest
+        by_seed[seed] = diagnose(rows, seen) | {"coverage": coverage}
+        print(f"seed {seed}: {len(rows)} rows, {len(_mules(rows))} mules, coverage {coverage:.3f}")
+    names = [pd.Timestamp(d).strftime("%Y-%m-%d") for d in dates]
+    folder = Path(settings.output_dir) / "detection"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "gnn_diagnostic.json").write_text(json.dumps(by_seed, indent=1, default=str))
+    (folder / "gnn_diagnostic.md").write_text(diagnostic_report(by_seed, names))
+    print((folder / "gnn_diagnostic.md").read_text())
+
+
 if __name__ == "__main__":
-    main()
+    diagnostic_main() if "--diagnostic" in sys.argv else main()
