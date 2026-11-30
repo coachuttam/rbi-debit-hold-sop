@@ -189,11 +189,42 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 **Transaction detector starved:** only 6–7k training rows (48–68 laundering). A transaction is dropped if either end is in a test group (50%) or the fusion fold (half the rest), so it adds nothing to IBM recall (fused 0–1.4% at 1%). Fusion weights for it are small and unstable (mean coefficient −0.64 to +0.11).
 **Open (needs the owner's call):** the detector split policy, a fix for provenance, and a realistic test prevalence.
 
+## ADR-032: 20k lighter synthetic normals (30 Nov 2026)
+**Decision:** the all-simulated background is 20,000 synthetic normal customers with lighter activity: 1–2 credits and 1–5 debits each, collectors as before, and a pool of 2,000 shops and payers. With mules and look-alikes that's about 127k rows and 37k accounts per seed, within 200k.
+
+## ADR-033: Separate tracks, 0.2% test prevalence, time-only detector split (30 Nov 2026)
+**Decision:** following the owner's choice of option (b) for provenance:
+- **All-simulated track:** synthetic mules, look-alikes and synthetic normals on 1–10 Sep 2022, with no IBM rows.
+- **IBM-only track:** IBM laundering mules on the HI-Small sample (up to 200k rows), with nothing injected.
+- **Prevalence:** test mules are subsampled by account, at the same fraction per variant (at least one each), to about **0.2%** of active rows in both tracks (`evaluation.test_mule_share`). Budgets stay 0.1/0.5/1%.
+- **Detector:** time-only split. It trains on the track's transactions before start + 4 days (`fit_days`), and account scores use **only later transactions**. Account overlap is reported. Fusion fits on train score dates after that cutoff; the fusion fold from ADR-030 is removed.
+- **Leakage in the simulated track:** provenance is undefined, so a **construction probe** predicts mule from the simulator's planted timing alone (account age, days to first credit and first big credit).
+
+## ADR-034: Detection frozen for the demo; final 5-seed results (30 Nov 2026)
+**Decision:** detection (A + B) is **frozen** after this run, with no further tuning on these test numbers. Seeds 42–46, both tracks, 328 s and 877 MB in all. Mean ± sd at 0.5%, rules / behaviour / fused:
+
+**All-simulated track** (about 7.4k active a day, 15 mule accounts a day = 0.20%, 37.5 flags a day):
+- **Median days from first credit to flag:** 1.77 ± 0.54 / 2.14 ± 0.56 / 2.35 ± 0.28. Fast mules: 1.17 / 0.89 / 0.67.
+- **Recall:** 57 ± 7 / 86 ± 32 / 82 ± 40%. Held-out slow_drain: 53 / 86 / 83%.
+- **Precision:** 14.5 / 21.6 / 25.7%.
+- **FP rate, look-alikes:** 1.1 / 4.5 / 5.2%. **FP rate, normal:** 0.62 / 0.54 / 0.39%.
+- **By occupation, look-alike FP (fused):** self-employed 12.1%, student 2.8%, salaried 0.4%; new accounts 9.4% vs old 3.2%.
+- **Construction probe AUC 0.971 ± 0.004.** Detector overlap: 79% of test accounts and 38% of test mules transacted before the cutoff.
+
+**IBM-only track** (about 4.8k active a day, 9.8 mules a day = 0.20%):
+- **Median days to flag:** 7.65 / 7.24 / 7.26.
+- **Recall:** 5.8 / 23.3 / 22.1%. **Precision:** 1.3 / 4.5 / 6.0%. **FP rate, normal:** 0.77 / 0.86 / 0.61%.
+- **Construction probe AUC 0.70.** Detector overlap: 78% of test accounts, 81% of test mules.
+
+**Read with care:**
+1. Simulated-track recall is bimodal: four seeds reach 100%, while seed 43 (69 training mule accounts) gets behaviour 30% and fused 11%.
+2. Simulated-track results mostly recover the planted quiet period (probe 0.97).
+3. In the simulated track, fusion raises look-alike false positives over rules, through a detector trained on simulated laundering transactions.
+4. The IBM-only track is the hardest and most honest test: the model finds about 4× the mules that rules do, at low precision.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
-- Provenance leak (probe AUC 0.996, ADR-031): match simulated timing/amounts to IBM, or evaluate synthetic and IBM mules on separate backgrounds.
-- Test prevalence: subsample test mules to a realistic share so budgets do not saturate (ADR-031).
-- Transaction-detector split: account-group exclusion leaves ~6k rows (ADR-031).
+- Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
 - GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).

@@ -292,6 +292,16 @@ CAVEATS = [
     "The transaction detector uses a time-only split: some test accounts also transacted in "
     "its training period (overlap reported), but their scores use only later transactions.",
     "GNN off in fusion (ADR-023); onboarding (BAF) off; no external score.",
+    "Simulated-track recall is unstable across seeds: training sees only ~70-170 mule "
+    "accounts, and seed 43 (69) drops behaviour recall to 30% and fused to 11% while the "
+    "other seeds reach 100%. Read the spread, not the mean.",
+    "Planted timing alone separates simulated mules (construction probe AUC 0.97, mostly days "
+    "to first big credit), so simulated-track recall largely measures recovery of the "
+    "simulator's quiet-period assumption.",
+    "In the simulated track the transaction detector learns simulated laundering transactions; "
+    "fused look-alike false positives (5.2% at 0.5%) are above rules (1.1%).",
+    "IBM track: precision is low (about 6% fused at 0.5%) at 0.2% prevalence; IBM laundering "
+    "typologies are not a mule lifecycle.",
     "Detection is frozen after this run (ADR-034); no tuning on these test numbers.",
 ]
 
