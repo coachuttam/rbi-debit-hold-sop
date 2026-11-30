@@ -335,9 +335,34 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 2. ₹23L of mule money is released on day 31 when EDD passes and no direction arrives, which is the cost of R10's default release.
 3. Zero missed deadlines shows the engine schedules and enforces every timer under compliant staff behaviour, not that a real team would meet them.
 
+## ADR-041: Genuine harm, release-risk alerts, escalations and a stress run (30 Nov 2026)
+**Decision:** bank operating settings go in `configs/workflow.yaml` (not regulatory):
+- **Escalation:** an alert when a staff-owned deadline (notice, decision, EDD before day 31, grievance) ends within 24 hours and nothing has been done.
+- **Release-risk alerts:** at 20 and 25 days after referral, for cases in EDD with no police direction and an intake score (trace confidence or detection score) ≥ 0.5: "chase police; file STR before day-31 release".
+- **Simulation:** it now records each customer's reply and each case's close reason. A stress run (`stress_late_share: 0.10`) makes 10% of staff actions 3–10 days late.
+
+**Results (5 seeds, mean ± sd; 416 s, 967 MB for normal + stress):**
+1. **Genuine-customer harm, ₹6.0L at day 90:**
+   - CONTINUED_BY_ORDER after a police "continue" order: ₹4.0L. Of this, ₹2.7L is customers who explained genuinely but late (reply days 8–10), ₹0.8L no reply, and ₹0.5L partial.
+   - INOPERATIVE_RULES after EDD failed: ₹1.7L.
+   - The rest: ₹0.2L, money from cases a release direction closed, not yet paid back.
+   - **Genuine customers who explained in time: median 6.9 ± 0.7 days from hold to release** (21.8 cases a seed). This meets the ≤ 14-day expectation.
+   - They end CONTINUED or INOPERATIVE because the simulator makes some genuine customers reply partially (15%), not at all (10%) or late. The bank then continues and refers (R6/R7), EDD fails for 10% of genuine accounts (R10), and police order continuation for 30% × 80% of referred cases whatever the truth (R11).
+2. **Release-risk alerts:** 425.6 a seed. Of the ₹23.0L released from mule accounts (52 cases), ₹12.0L (31 cases) had an alert first.
+   - All ₹8.5L released under R10 on day 31 was alerted: ₹6.8L "day 31, EDD ok", plus ₹1.7L whose police "continue" order came after the release, when the money had already gone.
+   - Police-ordered releases: ₹13.2L, of which ₹3.5L was alerted.
+   - Bank decisions after a convincing mule explanation: ₹1.3L, never referred, so never alerted.
+3. **Escalations, normal vs stress:**
+   - Escalations raised: 47.8 vs 59.4. Deadlines missed: **0 vs 40.6** (notice 32.2, decision 6.8, grievance 1.0, EDD 0.6). Missed after an escalation: 0 vs 13.8.
+   - In the normal run every escalation is a physical notice posted on its last allowed day.
+   - In the stress run most misses are **digital notices**: their R4 deadline is the hold moment ("immediate"), so no escalation window exists and any delay is a miss.
+
+**Open (owner's call):** a same-day grace for digital notices (bank policy), so delays can be escalated before they become misses.
+
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010).
 - Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
+- Digital notice grace window (R4 "immediate"; ADR-041).
 - GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).
