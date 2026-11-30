@@ -230,10 +230,20 @@ class Simulation:
         probs = self.cfg["responses"][self.group(case.account_id)]
         weights = np.array(list(probs.values()), dtype=float)
         kind = str(self.rng.choice(list(probs), p=weights / weights.sum()))
+        delay = self.days(self.cfg["reply_day"])
+        rem = self.cfg["reminders"]
+        if rem["enabled"]:  # day-4/6 reminders nudge some customers (ADR-042)
+            window = timedelta(days=self.policy.timers.explanation_days)
+            if kind == "none" and self.rng.random() < rem["none_to_reply"]:
+                replied = {k: v for k, v in probs.items() if k != "none"}
+                w = np.array(list(replied.values()), dtype=float)
+                kind = str(self.rng.choice(list(replied), p=w / w.sum()))
+                delay = self.days(rem["reply_day"])
+            elif kind != "none" and delay > window and self.rng.random() < rem["late_to_on_time"]:
+                delay = self.days(rem["reply_day"])
         self.responses[case_id] = kind
         if kind != "none":
-            reply = self.clock.now() + self.days(self.cfg["reply_day"])
-            self.at(reply, partial(self.reply, case_id, kind))
+            self.at(self.clock.now() + delay, partial(self.reply, case_id, kind))
 
     def reply(self, case_id: str, kind: str) -> None:
         if self.engine.receive_explanation(case_id, kind, "customer"):

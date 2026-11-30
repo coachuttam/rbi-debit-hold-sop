@@ -83,6 +83,7 @@ class OpsSettings(BaseModel):
     escalate_within_hours: float = Field(gt=0)
     notice_escalate_after_hours: float = Field(gt=0)
     release_risk: ReleaseRisk
+    reminder_days: list[int] = Field(default_factory=list)
 
 
 def load_ops(path: Path = Path("configs/workflow.yaml")) -> OpsSettings:
@@ -131,6 +132,7 @@ class SopCase:
     score: float | None = None  # intake risk: trace confidence or detection score
     close_reason: str | None = None
     alerts: list[tuple[str, datetime]] = field(default_factory=list)  # escalations, release risk
+    reminders: list[tuple[int, datetime]] = field(default_factory=list)  # (window day, sent)
     missed: list[str] = field(default_factory=list)
     history: list[tuple[datetime, str, str]] = field(default_factory=list)
 
@@ -430,6 +432,20 @@ class SopEngine:
             if case.state not in TERMINAL:
                 self._alerts(case)
 
+    def _reminders(self, case: SopCase) -> None:
+        """Remind the customer on the configured days of the explanation window (ADR-042)."""
+        if self.ops is None or case.state != State.AWAITING_EXPLANATION:
+            return
+        start = case.times.get(self.policy.timers.explanation_starts_from)
+        if start is None:
+            return
+        sent = {day for day, _ in case.reminders}
+        for day in self.ops.reminder_days:
+            if day not in sent and self.clock.now() >= due_after(start, day - 1):
+                case.reminders.append((day, self.clock.now()))
+                channel = "sms" if case.digital_contact else "letter"
+                self._log(case, "system:notices", "REMINDER_SENT", {"day": day, "channel": channel})
+
     # -- daily job ------------------------------------------------------------------
     def tick(self) -> None:
         """Start-of-day job: act on every deadline that has passed (calendar days)."""
@@ -438,6 +454,7 @@ class SopEngine:
             if case.state in TERMINAL:
                 continue
             self._alerts(case)
+            self._reminders(case)
             if case.state in TERMINAL:
                 continue
             d = case.deadlines

@@ -117,3 +117,24 @@ def test_digital_notice_after_4_hours_is_missed() -> None:
     e.clock.set(DAY0 + timedelta(hours=4, minutes=5))
     e.send_notice(case.case_id, "sms", "system")
     assert e.case(case.case_id).missed == ["notice"]
+
+
+def test_reminders_on_day_4_and_6_of_the_window() -> None:
+    e = engine()
+    cid = held(e)  # hold + notice on day 0
+    go(e, 3)
+    assert e.case(cid).reminders == []
+    go(e, 4)
+    go(e, 6)
+    assert [d for d, _ in e.case(cid).reminders] == [4, 6]
+    actions = [r["action"] for r in e.audit.events(cid)]
+    assert actions.count("REMINDER_SENT") == 2
+
+
+def test_no_reminder_after_the_customer_explains() -> None:
+    e = engine()
+    cid = held(e)
+    e.clock.set(start_of(2) + timedelta(hours=9))
+    e.receive_explanation(cid, "genuine", "customer")
+    go(e, 6)
+    assert e.case(cid).reminders == []

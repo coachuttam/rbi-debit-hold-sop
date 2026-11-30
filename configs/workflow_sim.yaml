@@ -21,6 +21,11 @@ responses:                       # customer explanation by true group: genuine /
   mule: {genuine: 0.05, partial: 0.35, none: 0.60}
   genuine: {genuine: 0.75, partial: 0.15, none: 0.10}
 reply_day: [1, 10]               # days after the notice; after day 7 the reply is late (R5)
+reminders:                       # effect of the day-4/6 reminders on customers (ADR-042; modest ASSUMPTIONS)
+  enabled: true
+  none_to_reply: 0.30            # share of would-be non-repliers who reply after a reminder
+  late_to_on_time: 0.40          # share of would-be late repliers who reply within the window instead
+  reply_day: [4, 7]              # when those prompted replies arrive (days after the notice)
 bank_decision_days: [1, 5]       # bank decides within this many days of the explanation (R6 limit is 7)
 decision: {genuine: release, partial: continue}
 edd:

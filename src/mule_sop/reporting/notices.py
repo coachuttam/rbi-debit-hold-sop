@@ -105,3 +105,17 @@ def render_direction_notice(
         f"{mask(account_id)} (ref {case_id}). Contact: {o.email} {o.phone}"
     )
     return Notice(channel, f"Direction on a/c {mask(account_id)}", body, {"officer_contact"})
+
+
+def render_reminder(
+    channel: Channel, bank: Bank, case_id: str, account_id: str, explanation_due: datetime
+) -> Notice:
+    """Reminder during the explanation window (ADR-042)."""
+    o = bank.nodal_officer
+    body = (
+        f"{bank.bank_name}: reminder - please explain the transactions on a/c "
+        f"{mask(account_id)} by {explanation_due:%d %b %Y} (ref {case_id}). "
+        f"How: {bank.removal_process_url} Contact: {o.email} {o.phone}"
+    )
+    return Notice(channel, f"Reminder: explanation due {explanation_due:%d %b %Y}", body,
+                  {"removal_process", "officer_contact", "explanation_request"})  # fmt: skip
