@@ -110,6 +110,10 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 **Decision:** `detection/reused.py` runs aml-pipeline's `features_base.build_features` and `features_extra.build_extra_features` (through `_compat`) once on all transactions; they are per transaction and past-only. Each account takes the values of its last transaction before the score date, as sender (velocity, degree, in/out ratio, new partners) and as receiver. Hub and fan-in come from `typology_rules.payers`/`payees`/`is_hub` on the trailing 3-day graph. Column lists and thresholds are in `configs/detection.yaml` `reused`.
 **Left out on purpose:** `payment_format_code`, `payment_currency_code`, `is_cross_bank`, `is_currency_change`, round-amount flags. Synthetic rows use UPI/IMPS/NEFT and IBM rows do not, so these columns would tell the model which rows are synthetic, not which accounts are mules.
 
+## ADR-020: Profile check (B) = credits vs income allowance by occupation (30 Nov 2026)
+**Decision:** `profile/check.py` compares as-of credits over 14 days, scaled to a month, with declared monthly income × an occupation allowance (salaried 1.5, self-employed 3, others 1; assumptions in `configs/detection.yaml`). The score is `1 - exp(-(excess - 1))` above the allowance, else 0. It writes one sentence, e.g. "Credits of 31,000 in the last 14 days are 6.2 times the declared monthly income (5,000) for a student." No income gives no claim.
+**Consequence:** students and homemakers with family transfers will score; evaluation reports look-alike false positives by occupation (fairness check).
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
