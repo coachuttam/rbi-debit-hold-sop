@@ -1,4 +1,11 @@
-"""Mule rings: quiet period, fan-in from new senders, pass-through, drain (DESIGN.md §1)."""
+"""Mule rings: quiet period, fan-in from new senders, pass-through, drain (DESIGN.md §1).
+
+Ring activity is anchored inside the base data's span (ADR-017): each mule's first big
+credit lands in the span and its open date is set back from it (a short quiet period
+for new accounts, years for old dormant ones). Each ring has one variant: `fast`
+(out within hours, may chain to the next member) or `slow_drain` (out over days in
+several smaller debits).
+"""
 
 from __future__ import annotations
 
@@ -32,6 +39,7 @@ def _mule_spec(
     shared: tuple[str, str],
     mp: MuleParams,
     ap: AccountParams,
+    variant: str,
 ) -> AccountSpec:
     occupation = b.choice(mp.occupation_weights)
     use_shared = b.rng.random() < mp.shared_device_prob
@@ -45,6 +53,7 @@ def _mule_spec(
         device_id=shared[0] if use_shared else b.new_id("DEV"),
         phone_id=shared[1] if use_shared else b.new_id("PH"),
         ring_id=ring_id,
+        variant=variant,
     )
 
 
@@ -75,33 +84,57 @@ def _fan_in(
     return credits
 
 
+def _opened(b: Builder, mp: MuleParams, first: pd.Timestamp) -> pd.Timestamp:
+    """Open date set back from the first big credit: new account or old dormant one."""
+    if b.rng.random() < mp.old_account_share:
+        return first - days(b.uniform(mp.old_account_age_days))
+    return first - days(b.uniform(mp.quiet_period_days))
+
+
+def _slow_drain(
+    b: Builder, mp: MuleParams, mule: str, bens: list[str], total: float, last: pd.Timestamp
+) -> None:
+    """Money leaves over days in several smaller debits to the ring's beneficiaries."""
+    n = b.integer(mp.slow_drain_debits)
+    spread = b.uniform(mp.slow_drain_days)
+    offsets = sorted(b.rng.uniform(0, spread, n))
+    for offset, part in zip(offsets, _split(b, total, n), strict=True):
+        ben = bens[int(b.rng.integers(len(bens)))]
+        b.txn(last + hours(1) + days(float(offset)), mule, ben, part, "IMPS", True)
+
+
 def inject_rings(
-    b: Builder, mp: MuleParams, ap: AccountParams, start: pd.Timestamp
+    b: Builder, mp: MuleParams, ap: AccountParams, start: pd.Timestamp, span_days: float
 ) -> list[VictimCredit]:
     """Add every mule ring to the builder; return the victim credits for police requests."""
     credits: list[VictimCredit] = []
+    window = span_days * mp.first_credit_span_share
     for r in range(mp.n_rings):
         ring_id = f"RING{r:03d}"
+        variant = b.choice(mp.variants)
         shared = (b.new_id("DEV"), b.new_id("PH"))
         bens = [b.new_id("BEN") for _ in range(b.integer(mp.beneficiaries_per_ring))]
         for ben in bens:
-            opened = start - days(b.uniform(mp.open_before_start_days))
-            b.add_account(_mule_spec(b, ben, "beneficiary", ring_id, opened, shared, mp, ap))
+            opened = start - days(b.uniform(mp.quiet_period_days))
+            spec = _mule_spec(b, ben, "beneficiary", ring_id, opened, shared, mp, ap, variant)
+            b.add_account(spec)
         members = [b.new_id("MULE") for _ in range(b.integer(mp.ring_size))]
         carry: tuple[float, pd.Timestamp] | None = None
         for i, mule in enumerate(members):
-            opened = start - days(b.uniform(mp.open_before_start_days))
-            quiet = days(b.uniform(mp.quiet_period_days))
-            if carry is not None:  # the forwarded credit is this mule's first big credit
-                opened = min(opened, (carry[1] - quiet).normalize())
-            b.add_account(_mule_spec(b, mule, "mule", ring_id, opened, shared, mp, ap))
-            first = max(opened + quiet, carry[1]) if carry else opened + quiet
+            # a forwarded credit is this mule's first big credit
+            first = carry[1] if carry else start + days(b.rng.uniform(0, window))
+            opened = _opened(b, mp, first).normalize()
+            b.add_account(_mule_spec(b, mule, "mule", ring_id, opened, shared, mp, ap, variant))
             channel = mp.channels[int(b.rng.integers(len(mp.channels)))]
             fan_in = _fan_in(b, mp, ap, ring_id, mule, first, channel)
             credits.extend(fan_in)
             total = (carry[0] if carry else 0.0) + sum(c.amount for c in fan_in)
             last = max([first, *(c.ts for c in fan_in)])
             out_total = total * b.uniform(mp.drain_fraction)
+            carry = None
+            if variant == "slow_drain":
+                _slow_drain(b, mp, mule, bens, out_total, last)
+                continue
             out_ts = last + hours(b.uniform(mp.pass_through_hours))
             if i + 1 < len(members) and b.rng.random() < mp.chain_prob:
                 _, ts = b.txn(out_ts, mule, members[i + 1], out_total, channel, True)
@@ -109,5 +142,4 @@ def inject_rings(
             else:
                 for ben, part in zip(bens, _split(b, out_total, len(bens)), strict=True):
                     b.txn(out_ts, mule, ben, part, channel, True)
-                carry = None
     return credits

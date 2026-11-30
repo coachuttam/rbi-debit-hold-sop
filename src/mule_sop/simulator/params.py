@@ -42,6 +42,8 @@ class BaseParams(BaseModel):
 
 class AccountParams(BaseModel):
     genuine_age_days: Range
+    new_genuine_share: Share = 0.0
+    new_genuine_age_days: Range = (0.0, 30.0)
     household_device_share: Share
     account_types: dict[str, float]
     occupations: dict[str, Occupation]
@@ -52,7 +54,9 @@ class MuleParams(BaseModel):
     ring_size: Range
     occupation_weights: dict[str, float]
     income_scale: float = Field(gt=0)
-    open_before_start_days: Range
+    first_credit_span_share: Share  # first big credits land in this leading share of the data span
+    old_account_share: Share  # mules on old dormant accounts instead of new ones
+    old_account_age_days: Range
     quiet_period_days: Range
     fan_in_senders: Range
     fan_in_amount: Range
@@ -63,11 +67,13 @@ class MuleParams(BaseModel):
     beneficiaries_per_ring: Range
     shared_device_prob: Share
     channels: list[str]
+    variants: dict[str, float]  # per-ring typology: fast, slow_drain
+    slow_drain_days: Range  # slow_drain: money leaves over this many days
+    slow_drain_debits: Range  # slow_drain: number of outgoing debits
 
 
 class StudentParams(BaseModel):
     count: int = Field(ge=0)
-    open_before_start_days: Range
     family_senders: Range
     credits: Range
     credit_amount: Range
@@ -84,14 +90,14 @@ class MerchantParams(BaseModel):
 
 class SalaryParams(BaseModel):
     count: int = Field(ge=0)
-    months: int = Field(gt=0)
     salary_amount: Range
     debits_per_month: Range
     spend_share: Range
 
 
 class LookalikeParams(BaseModel):
-    window_days: int = Field(gt=0)
+    new_account_share: Share  # students and merchants opened just before or inside the data span
+    new_open_days: Range  # their opening day relative to the data start (negative = before)
     students: StudentParams
     merchants: MerchantParams
     salary: SalaryParams

@@ -91,6 +91,17 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 **Why:** the full 10 days are needed for time splits and day-by-day scoring; graph-aware sampling keeps neighbourhoods intact for hub and fan-in features.
 **Consequence:** supersedes ADR-008's 20k/50k numbers. Full data stays on Colab.
 
+## ADR-017: Simulator anchored to the data span; mule variants; new genuine accounts (30 Nov 2026)
+**Decision:** injected activity lands inside the base data's span (start to its 99th-percentile timestamp; 10 days for HI-Small). Timestamps are never stretched.
+- **Mules:** each mule's first big credit is drawn inside the first 70% of the span, and its open date is set back from it: 7–30 days for new accounts; 365–2,000 days for the 25% that are **old dormant accounts**.
+- **Variants:** each ring is `fast` (out within 24 h, may chain) or `slow_drain` (3–8 smaller debits over 3–7 days). Labels gain a `variant` column (`ibm` for IBM laundering mules). `slow_drain` is held out of training entirely.
+- **Look-alikes:** students and merchants are new accounts with probability 0.45 (about 30% of all look-alikes), opened 14 days before to 5 days into the span, active only after opening. Salary earners get one payday in the span; merchants settle every 3 days.
+- **New genuine accounts:** 5% of base accounts are opened 0–30 days before their first transaction.
+
+**Measured (seed 42):** accounts ≤ 30 days old at first transaction: 1,147 normal, 19 look-alikes, 29 synthetic mules and beneficiaries, 30 IBM mules. So age alone has about 5% precision. Open-age medians: look-alikes 1,600 d (p25 12 d); fast mules 24 d; slow-drain mules 15 d (p90 890 d); normal 1,938 d.
+**Why:** before this, mule activity fell in Jun–Aug 2022 (before the data) and look-alikes after it, so a time split or the date itself separated them. With no new normal accounts, "new account = mule" would have been learnable.
+**Consequence:** windows must fit 10 days (ADR-018). The 518 IBM laundering mules are old accounts with IBM's own typologies, so evaluation reports them separately.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).

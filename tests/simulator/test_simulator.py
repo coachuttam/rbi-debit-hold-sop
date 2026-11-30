@@ -41,9 +41,14 @@ def small_params() -> SimulatorParams:
     return params
 
 
+START, SPAN = pd.Timestamp("2022-09-01"), 10.0
+
+
 @pytest.fixture(scope="module")
 def result() -> SimResult:
-    return simulate(to_transactions(made_up_ibm()), small_params())
+    params = small_params()
+    params.mules.n_rings = 6  # enough rings for both variants at seed 42
+    return simulate(to_transactions(made_up_ibm()), params, START, SPAN)
 
 
 def test_ibm_mapping() -> None:
@@ -74,17 +79,47 @@ def test_every_account_has_attributes_and_label(result: SimResult) -> None:
 
 def test_mule_lifecycle(result: SimResult) -> None:
     txns, accounts = result.transactions, result.accounts.set_index("account_id")
-    mules = result.labels.query("role == 'mule'")["account_id"]
+    mules = result.labels.query("role == 'mule'").set_index("account_id")["variant"]
     min_quiet = pd.Timedelta(days=small_params().mules.quiet_period_days[0])
-    assert len(mules) >= 9
-    for mule in mules:
+    assert set(mules) == {"fast", "slow_drain"}
+    for mule, variant in mules.items():
         credits, debits = txns[txns["to_acct"] == mule], txns[txns["from_acct"] == mule]
         assert credits["ts"].min() >= accounts.loc[mule, "open_date"] + min_quiet - JITTER
         assert credits["from_acct"].nunique() >= 8  # fan-in from many senders
         gap = debits["ts"].min() - credits["ts"].max()
-        assert pd.Timedelta(0) <= gap <= pd.Timedelta(hours=24) + 2 * JITTER  # pass-through
+        if variant == "fast":
+            assert pd.Timedelta(0) <= gap <= pd.Timedelta(hours=24) + 2 * JITTER
+        else:  # slow_drain: several debits spread over days
+            assert len(debits) >= 3 and gap >= pd.Timedelta(hours=1) - 2 * JITTER
+            assert debits["ts"].max() - debits["ts"].min() <= pd.Timedelta(days=7)
         drained = debits["amount"].sum() / credits["amount"].sum()
         assert 0.89 <= drained <= 1.001
+
+
+def test_ring_activity_lands_in_data_span(result: SimResult) -> None:
+    labels = result.labels.set_index("account_id")
+    mules = labels.query("role == 'mule'").index
+    first = result.transactions[result.transactions["to_acct"].isin(mules)]["ts"].min()
+    assert START - JITTER <= first <= START + pd.Timedelta(days=SPAN)
+    assert labels.loc[mules, "ring_id"].notna().all()
+    assert (labels.dropna(subset=["ring_id"]).groupby("ring_id")["variant"].nunique() == 1).all()
+
+
+def test_old_mule_accounts_and_new_lookalikes() -> None:
+    params = small_params()
+    params.mules.old_account_share = 1.0
+    params.lookalikes.new_account_share = 1.0
+    r = simulate(to_transactions(made_up_ibm()), params, START, SPAN)
+    a = r.accounts.merge(r.labels, on="account_id").set_index("account_id")
+    age = (START - a["open_date"]).dt.days
+    assert (age[a["role"] == "mule"] >= 365 - SPAN).all()  # old dormant accounts
+    new = a["role"].isin(["student", "merchant"])
+    assert (age[new] <= 14).all()  # opened just before or inside the span
+    for acct in a.index[new]:
+        t = r.transactions
+        assert t.loc[(t["from_acct"] == acct) | (t["to_acct"] == acct), "ts"].min() >= (
+            a.loc[acct, "open_date"] - JITTER
+        )
 
 
 def test_rings_share_devices(result: SimResult) -> None:

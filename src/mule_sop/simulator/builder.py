@@ -40,6 +40,7 @@ class AccountSpec:
     device_id: str | None = None
     phone_id: str | None = None
     ring_id: str | None = None
+    variant: str | None = None  # mule typology: fast, slow_drain, ibm
 
 
 class Builder:

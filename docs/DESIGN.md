@@ -8,7 +8,7 @@ IBM AML gives a transaction graph with laundering labels but no account-opening 
 | --- | --- |
 | Account attributes | `open_date`, `declared_income`, `occupation`, `account_type`, `device_id`, `phone_id` |
 | Onboarding profile | Sample a BAF row per account; fraud-labelled BAF rows go more often to mule accounts |
-| Mule lifecycle | Quiet period (days) → fan-in from many new senders → pass-through within 24h → drain to near zero |
+| Mule lifecycle | Quiet period (days) → fan-in from many new senders → pass-through within 24h (`fast`) or over 3–7 days (`slow_drain`) → drain to near zero; activity anchored in the data span, 25% on old dormant accounts (ADR-017) |
 | Mule rings | Groups of mules share devices/phones and forward to common beneficiaries |
 | Genuine look-alikes | Students (many small credits from family), small merchants (many payers), salary accounts; label `genuine` |
 | Noise | Random timing jitter, partial drains, dormant-then-active genuine accounts |

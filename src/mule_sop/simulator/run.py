@@ -37,21 +37,35 @@ class SimResult:
     police_requests: pd.DataFrame
 
 
+def data_span_days(base: pd.DataFrame, start: pd.Timestamp) -> float:
+    """Days from `start` to the base data's 99th-percentile timestamp (skips the thin tail)."""
+    end = pd.Timestamp(base["ts"].sort_values().iloc[int(0.99 * (len(base) - 1))])
+    return max(1.0, float(np.ceil((end - start) / pd.Timedelta(days=1))))
+
+
 def simulate(
-    base: pd.DataFrame, params: SimulatorParams, start: pd.Timestamp | None = None
+    base: pd.DataFrame,
+    params: SimulatorParams,
+    start: pd.Timestamp | None = None,
+    span_days: float | None = None,
 ) -> SimResult:
-    """Inject mules, look-alikes, noise and police requests into `base` transactions."""
-    if start is None:
+    """Inject mules, look-alikes, noise and police requests into `base` transactions.
+
+    Injected activity lands in [start, start + span_days) (ADR-017); both default to
+    the base data's own span.
+    """
+    if start is None or span_days is None:
         if base.empty:
-            raise ValueError("start is required when there are no base transactions")
-        start = pd.Timestamp(base["ts"].min()).normalize()
+            raise ValueError("start and span_days are required when there is no base data")
+        start = start or pd.Timestamp(base["ts"].min()).normalize()
+        span_days = span_days or data_span_days(base, start)
     rng = np.random.default_rng(params.seed)
     b = Builder(rng, params.noise.jitter_minutes)
-    credits = inject_rings(b, params.mules, params.accounts, start)
-    add_students(b, params.lookalikes, params.accounts, start)
-    add_merchants(b, params.lookalikes, params.accounts, start)
-    add_salary(b, params.lookalikes, params.accounts, start)
-    add_dormant_then_active(b, params.noise.dormant_then_active, params.accounts, start)
+    credits = inject_rings(b, params.mules, params.accounts, start, span_days)
+    add_students(b, params.lookalikes, params.accounts, start, span_days)
+    add_merchants(b, params.lookalikes, params.accounts, start, span_days)
+    add_salary(b, params.lookalikes, params.accounts, start, span_days)
+    add_dormant_then_active(b, params.noise.dormant_then_active, params.accounts, start, span_days)
     requests = police_requests(b, params.police, credits)
     parts = [frame for frame in (base[TXN_COLUMNS], b.transactions()) if not frame.empty]
     txns = pd.concat(parts, ignore_index=True)

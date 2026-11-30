@@ -23,7 +23,7 @@ ACCOUNT_COLUMNS = [
     "phone_id",
     "synthetic",
 ]
-LABEL_COLUMNS = ["account_id", "label", "role", "ring_id"]
+LABEL_COLUMNS = ["account_id", "label", "role", "ring_id", "variant"]
 
 
 def first_seen(txns: pd.DataFrame) -> pd.Series:
@@ -51,7 +51,10 @@ def _generic(txns: pd.DataFrame, ap: AccountParams, rng: np.random.Generator) ->
     occupation = rng.choice(names, size=n, p=shares / shares.sum())
     types = list(ap.account_types)
     type_p = np.array([ap.account_types[k] for k in types])
-    age = pd.to_timedelta(rng.uniform(*ap.genuine_age_days, size=n), unit="D")
+    age_days = rng.uniform(*ap.genuine_age_days, size=n)
+    new = rng.random(n) < ap.new_genuine_share  # recently opened genuine accounts (ADR-017)
+    age_days[new] = rng.uniform(*ap.new_genuine_age_days, size=int(new.sum()))
+    age = pd.to_timedelta(age_days, unit="D")
     serial = pd.Series(np.arange(1, n + 1)).map("{:07d}".format).to_numpy()
     frame = pd.DataFrame(
         {
@@ -82,12 +85,17 @@ def build_accounts(
     """Return (accounts, labels) for every account in `txns`."""
     accounts = _generic(txns, ap, rng)
     labels = pd.DataFrame(
-        {"label": Label.NORMAL.value, "role": "customer", "ring_id": None}, index=accounts.index
+        {"label": Label.NORMAL.value, "role": "customer", "ring_id": None, "variant": None},
+        index=accounts.index,
     )
     if ibm_laundering_as_mule:
         bad = txns[(txns["is_laundering"] == 1) & ~txns["synthetic"]]
         passers = sorted(set(bad["to_acct"]) & set(bad["from_acct"]))
-        labels.loc[passers, ["label", "role"]] = [Label.MULE.value, "ibm_laundering"]
+        labels.loc[passers, ["label", "role", "variant"]] = [
+            Label.MULE.value,
+            "ibm_laundering",
+            "ibm",
+        ]
     for spec in specs.values():
         if spec.account_id not in accounts.index:
             continue  # created but never transacted
@@ -100,7 +108,7 @@ def build_accounts(
         if spec.occupation is not None and spec.declared_income is None:
             row["declared_income"] = float(_income(rng, ap, np.array([spec.occupation]))[0])
         accounts.loc[spec.account_id] = row
-        labels.loc[spec.account_id] = [spec.label.value, spec.role, spec.ring_id]
+        labels.loc[spec.account_id] = [spec.label.value, spec.role, spec.ring_id, spec.variant]
     accounts["open_date"] = pd.to_datetime(accounts["open_date"])
     return (
         accounts.reset_index()[ACCOUNT_COLUMNS],

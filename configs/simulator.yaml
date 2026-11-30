@@ -15,6 +15,8 @@ base:
 
 accounts:
   genuine_age_days: [365, 3650]  # existing customers opened 1-10 years before their first txn
+  new_genuine_share: 0.05        # base accounts that are new customers instead (so new != mule; ADR-017)
+  new_genuine_age_days: [0, 30]  # their age at first txn in the data
   household_device_share: 0.02   # share of genuine accounts sharing a device with another (families)
   account_types: {savings: 0.85, current: 0.15}
   occupations:                   # share of genuine customers; annual declared income (median, lognormal sigma)
@@ -29,8 +31,10 @@ mules:
   ring_size: [3, 6]              # mules per ring
   occupation_weights: {student: 0.5, homemaker: 0.3, salaried: 0.2}  # recruits are often low-income
   income_scale: 0.5              # mules' declared income is this x the occupation median (low declared income)
-  open_before_start_days: [20, 90]   # account opened shortly before use
-  quiet_period_days: [7, 30]     # dormant after opening before first big credit
+  first_credit_span_share: 0.7  # each ring's first big credit lands in the first 70% of the data span (ADR-017)
+  old_account_share: 0.25        # some mules are old dormant accounts (bought or rented), not new ones
+  old_account_age_days: [365, 2000]  # their age at the first big credit; no earlier activity in the data
+  quiet_period_days: [7, 30]     # new accounts: opened this long before the first big credit (before the data for most)
   fan_in_senders: [8, 25]        # distinct new victim senders per mule
   fan_in_amount: [5000, 50000]   # per victim credit
   fan_in_span_hours: [6, 72]     # all victim credits land within this span
@@ -40,12 +44,16 @@ mules:
   beneficiaries_per_ring: [1, 3] # common cash-out accounts per ring
   shared_device_prob: 0.8        # chance a ring member uses the ring's shared device/phone
   channels: [UPI, IMPS, NEFT]
+  variants: {fast: 0.7, slow_drain: 0.3}  # per ring; slow_drain is held out of training entirely (ADR-017)
+  slow_drain_days: [3, 7]        # slow_drain: money leaves over this many days instead of within 24h
+  slow_drain_debits: [3, 8]      # slow_drain: number of smaller outgoing debits
 
 lookalikes:                      # genuine accounts with mule-like surface patterns (label genuine_lookalike)
-  window_days: 90                # activity simulated over this many days from start
+  # activity spreads over the data span (ADR-017)
+  new_account_share: 0.45        # students and merchants that are new accounts (~30% of all look-alikes; salary stays old)
+  new_open_days: [-14, 5]        # their opening day relative to the data start; activity starts after opening
   students:
     count: 20
-    open_before_start_days: [30, 365]  # many student accounts are new too
     family_senders: [1, 3]       # credits come from a few family accounts
     credits: [10, 40]            # many small credits
     credit_amount: [500, 5000]
@@ -54,13 +62,12 @@ lookalikes:                      # genuine accounts with mule-like surface patte
     count: 20
     payers: [30, 100]            # many distinct payers (high fan-in)
     payment_amount: [100, 3000]
-    settle_every_days: 7         # weekly sweep to a supplier
+    settle_every_days: 3         # sweep to a supplier every few days (fits a 10-day span)
     settle_share: [0.5, 0.8]
   salary:
     count: 20
-    months: 3
     salary_amount: [30000, 150000]
-    debits_per_month: [5, 15]    # spending spread across the month
+    debits_per_month: [5, 15]    # one payday in the span; spending spread over the rest of it
     spend_share: [0.7, 1.0]
 
 noise:
