@@ -58,6 +58,17 @@ class TrackSettings(BaseModel):
     ibm: IbmTrack
 
 
+class GnnFusionSettings(BaseModel):
+    """GNN added to IBM-track fusion with one weight tuned on separate seeds (ADR-044)."""
+
+    scores_file: str
+    column: str
+    tuning_seeds: list[int]
+    test_seeds: list[int]
+    weight_grid: list[float]
+    tune_budget: float = Field(gt=0, lt=1)
+
+
 class DetectionParams(BaseModel):
     """All detection settings; see the YAML for the reason behind each."""
 
@@ -73,6 +84,7 @@ class DetectionParams(BaseModel):
     evaluation: EvaluationSettings
     transaction_detector: DetectorSettings
     tracks: TrackSettings
+    gnn_fusion: GnnFusionSettings
 
 
 def load_detection_params(path: Path = Path("configs/detection.yaml")) -> DetectionParams:

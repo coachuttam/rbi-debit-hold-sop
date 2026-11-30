@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -354,9 +355,22 @@ def _mules(rows: pd.DataFrame) -> int:
     return int(rows.loc[rows["is_mule"] == 1, "account_id"].nunique())
 
 
-def run_seed(settings: Settings, seed: int, track: str) -> dict[str, Any]:
-    """One track, one seed (sample, simulator, split, models and subsampling)."""
-    t0 = time.time()
+@dataclass
+class SeedRun:
+    """One track and seed up to the scored, subsampled test panel."""
+
+    det: DetectionParams
+    sim: Any
+    panel: pd.DataFrame
+    test: pd.DataFrame
+    extras: dict[str, Any]
+    evaluated: pd.DataFrame
+    first_credit: pd.Series
+    detector_info: dict[str, Any]
+
+
+def prepare_seed(settings: Settings, seed: int, track: str) -> SeedRun:
+    """Sample, simulator, split, models and mule subsampling for one track and seed."""
     det = load_detection_params().model_copy(update={"seed": seed})
     base, sim_params, start, span = _track_inputs(settings, det, track, seed)
     sim = simulate(base, sim_params, start, span)
@@ -371,6 +385,15 @@ def run_seed(settings: Settings, seed: int, track: str) -> dict[str, Any]:
     test, extras = score_panel(panel, cutoff, det)
     evaluated = subsample_mules(test, det.evaluation.test_mule_share, seed)
     first_credit = sim.transactions.groupby("to_acct")["ts"].min()
+    return SeedRun(det, sim, panel, test, extras, evaluated, first_credit, detector_info)
+
+
+def run_seed(settings: Settings, seed: int, track: str) -> dict[str, Any]:
+    """One track, one seed (sample, simulator, split, models and subsampling)."""
+    t0 = time.time()
+    r = prepare_seed(settings, seed, track)
+    det, sim, panel, test, extras = r.det, r.sim, r.panel, r.test, r.extras
+    evaluated, first_credit, detector_info = r.evaluated, r.first_credit, r.detector_info
     results = {
         m: {b: evaluate(evaluated, col, b, first_credit) for b in det.evaluation.budgets}
         for m, col in METHODS.items()

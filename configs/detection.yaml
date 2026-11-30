@@ -86,3 +86,11 @@ tracks:                          # evaluated separately so provenance cannot hel
     span_days: 10                # same days as HI-Small's dense span
   ibm:                           # IBM-only: IBM laundering mules on the HI-Small sample; nothing injected
     max_rows: 200000
+
+gnn_fusion:                      # Step 8a (ADR-044): GNN in IBM-track fusion only; set before any result was seen
+  scores_file: gnn/account_scores_asof.parquet   # under OUTPUT_DIR; held-out test period, as-of graphs
+  column: gnn_score              # max over the account's test-period payments in [D-7d, D)
+  tuning_seeds: [42, 43]         # choose the weight here ...
+  test_seeds: [44, 45, 46]       # ... report here (never used for tuning)
+  weight_grid: [0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3]   # with = logit(fused) + w * z(logit(gnn)); 0 = without
+  tune_budget: 0.005             # objective: mean recall at this budget on tuning seeds; ties -> smaller w

@@ -409,6 +409,17 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Colab environment:** the scorer runs in a micromamba environment, never Colab's own Python. Colab's runtime moved to Python 3.13 with torch 2.14 + cu130, which has no PyG or `datatable` wheels. First choice is Multi-GNN's `env.yml` (Python 3.9, CUDA 11.8), as Project 4's runs used. The fallback is pinned wheels on Python 3.11: torch 2.5.1+cu121, pyg_lib 0.4.0, torch_scatter 2.1.2, torch_sparse 0.6.18, torch_geometric 2.6.1, datatable 1.1.0. Both must pass aml-gnn-transfer's `check_environment`.
 - **Not chosen:** moving the IBM track's split to start at 09-10 would change the baseline every earlier result was measured on.
 
+**Results, step 3 (`python -m mule_sop.detection.gnn_eval`, 30 Nov 2026; awaiting owner review):**
+- **Rows:** IBM-track test rows on 09-10 and 09-11, about 9k per seed with 11-14 mules after subsampling. GNN coverage is 100% of rows. With GNN = logit(fused) + w·z(logit GNN max).
+- **Weight on tuning seeds 42 and 43:** w = 0.25. Mean recall at 0.5% was 0.208 at w = 0 and 0.292 for w from 0.25 to 1.5, which is one more mule per seed.
+- **Held-out test seeds 44-46 (mean ± sd), without → with GNN:**
+  - Recall at 0.1%: 0.054 ± 0.048 → 0.054 ± 0.048. At 0.5%: 0.218 ± 0.053 → 0.188 ± 0.024. At 1%: 0.278 ± 0.154 → 0.278 ± 0.154.
+  - Precision at 0.1%: 0.067 → 0.070. At 0.5%: 0.072 → 0.062. At 1%: 0.046 → 0.046.
+  - The only change in recall is one mule lost at 0.5% on seed 46. At 11-14 mules per seed, one mule is 7-9 points of recall, so these differences are within noise.
+- **Seed overlap:** 16-17% of each test seed's accounts also appear in the tuning seeds; mules almost never do (0%, 8.3%, 0%).
+- **GNN training labels:** 29-58% of test mules were an end of a laundering payment in the GNN's training days. All scored payments are from the test period.
+- **Reading:** on these rows, the PNA scores (trained on IBM laundering labels) add no measurable mule recall or precision to the fused score. `fusion.components.gnn` stays off.
+
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
