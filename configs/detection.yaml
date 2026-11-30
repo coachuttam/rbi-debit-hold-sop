@@ -57,3 +57,14 @@ fusion:                          # logistic regression over component scores (AD
     external: false              # optional external score (e.g. MuleHunter.AI); off when not supplied
   C: 1.0                         # inverse L2 strength
   top_reasons: 3
+
+rules:                           # rules-only baseline: count of rule hits (ADR-024)
+  min_new_senders_7d: 5          # receiver_new_senders_7d (aml-pipeline) at or above this
+  min_pass_through_3d: 0.8       # pass_through_ratio_3d_asof at or above this ...
+  min_credit_3d: 10000           # ... with at least this much received in 3 days
+  min_profile_excess: 3.0        # credits 3x what the profile allows
+  # plus typology_rules is_hub; ties broken by credits in the last 3 days
+
+evaluation:                      # daily alert budget = share of active accounts (ADR-024)
+  budgets: [0.001, 0.005, 0.01]
+  default_budget: 0.005

@@ -52,6 +52,7 @@ pytest -q                       # all tests must pass
 ruff check . && ruff format .   # lint + format
 mypy src                        # type check
 python -m mule_sop.simulator.run   # small local run on the capped HI-Small sample
+python -m mule_sop.detection.run   # train + evaluate detection (A + B) vs rules baseline
 ```
 
 `aml-pipeline` is linked, not pip-installed (it has no `pyproject.toml`). `aml-gnn-transfer` is used only from Colab (`notebooks/gnn_mule_scores.ipynb`). GPU work runs on Google Colab. Data lives on Google Drive, not in this repo. See [docs/DATA.md](docs/DATA.md).

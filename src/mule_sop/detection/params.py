@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from mule_sop.config import load_yaml
 from mule_sop.detection.behaviour import BehaviourSettings
+from mule_sop.detection.evaluate import EvaluationSettings, RuleSettings
 from mule_sop.detection.fusion import FusionSettings
 from mule_sop.detection.reused import ReusedSettings
 from mule_sop.detection.windows import WindowParams
@@ -53,6 +54,8 @@ class DetectionParams(BaseModel):
     split: SplitSettings
     behaviour: BehaviourSettings
     fusion: FusionSettings
+    rules: RuleSettings
+    evaluation: EvaluationSettings
 
 
 def load_detection_params(path: Path = Path("configs/detection.yaml")) -> DetectionParams:

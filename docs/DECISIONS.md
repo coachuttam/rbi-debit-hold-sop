@@ -132,8 +132,28 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 **GNN off:** the HI-Small GNN export (ADR-013) scores IBM accounts only, and no simulated account has a score. Using it now would let "has a GNN score" reveal "is synthetic". Turn it on once the GNN scores the simulated graph (fine-tuning on simulator labels, DESIGN.md §2).
 **Onboarding off** (BAF unavailable); **external off** (none supplied).
 
+## ADR-024: Evaluation vs rules-only baseline; first results (30 Nov 2026)
+**Decision:** `python -m mule_sop.detection.run` evaluates on the test split (later dates, test groups). Each day it flags the top 0.1/0.5/1% of active accounts, with 0.5% as the default. It reports recall per variant, median days from open (and from first credit) to first flag, and false-positive rates for look-alikes (also by occupation and by new/old account) and normal accounts, separately. The rules baseline counts hits on new senders, pass-through with volume, `typology_rules.is_hub`, and profile excess. Simulator counts were raised to 40 rings and 60 look-alikes of each kind so each test cell has enough accounts.
+**First results (seed 42, 0.5% budget, about 5.6k active accounts per test day; behaviour / fused / rules):**
+- recall, fast: 0.65 / 0.65 / 0.53
+- recall, held-out slow_drain: 0.33 / 0.33 / 0.16
+- recall, IBM laundering mules: 0 / 0 / 0.07
+- look-alike false-positive rate: 0 / 0 / 1.1%
+- normal false-positive rate: 0 / 0 / 0.23%
+- median days from first credit to flag: 1.1 / 1.1 / 3.3
+- median days from open to flag: 23 / 23 / 28.5
+
+At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, peak 617 MB.
+**Caveats:**
+1. Synthetic mules recover the simulator's own assumptions. An ablation without `account_age_days`/`days_to_first_*` keeps recall at 0.5% (fast 0.68, slow_drain 0.37), so the planted quiet period isn't what drives it.
+2. IBM laundering accounts follow IBM typologies, not a mule lifecycle; the model misses them.
+3. Fusion adds nothing yet (profile coefficient 0.38 against behaviour 1.48); the GNN is off (ADR-023).
+4. One run, one seed; there are no confidence intervals yet.
+5. Reused features keep aml-pipeline's transaction wording ("The sender's ratio..."), which reads oddly at account level.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
+- Seed repeats / confidence intervals for ADR-024; account-level wording for reused-feature reasons.
 - GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).
