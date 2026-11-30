@@ -43,14 +43,17 @@ Both are imported as packages, never modified from here.
 ```bash
 git clone https://github.com/coachuttam/amlock-mule-sop.git
 cd amlock-mule-sop
-python -m venv .venv && source .venv/bin/activate
-pip install -e ../aml-pipeline -e ../aml-gnn-transfer -e ".[dev]"
+uv venv --python 3.12.12 .venv && source .venv/bin/activate   # ADR-011
+uv pip install -e ".[dev,pipeline]"
+scripts/link_old_repos.sh       # .pth link to ~/aml-pipeline (ADR-001)
 cp .env.example .env            # edit paths; never commit .env
-pytest                          # run tests
-python -m mule_sop.simulator --config configs/simulator.yaml --sample   # small local run
+pytest -q                       # all tests must pass
+ruff check . && ruff format .   # lint + format
+mypy src                        # type check
+python -m mule_sop.simulator.run   # small local run on the capped HI-Small sample
 ```
 
-GPU training runs on Google Colab. Data lives on Google Drive, not in this repo. See [docs/DATA.md](docs/DATA.md).
+`aml-pipeline` is linked, not pip-installed (it has no `pyproject.toml`). `aml-gnn-transfer` is used only from Colab (`notebooks/gnn_mule_scores.ipynb`). GPU work runs on Google Colab. Data lives on Google Drive, not in this repo. See [docs/DATA.md](docs/DATA.md).
 
 ## Documentation
 
