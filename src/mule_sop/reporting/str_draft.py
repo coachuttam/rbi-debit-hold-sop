@@ -289,15 +289,8 @@ def check_note_adapter(sentences: list[str], facts: list[Fact]) -> list[str]:
     evidence = {"alert_transaction": rows[0], "linked_transactions": rows[1:]}
     # check_note reads every decimal as money; scores and confidences are not money
     text = [SCORE.sub(r"\1 <score>", CITATION.sub("", s)).replace("₹", "") for s in sentences]
-    ids = sorted(
-        {
-            int(i[1:])
-            for s in sentences
-            for g in CITATION.findall(s)
-            for i in g.split(",")
-            if i.strip()[1:].isdigit() and int(i.strip()[1:]) <= len(facts)
-        }
-    )
+    cited = [i.strip() for s in sentences for g in CITATION.findall(s) for i in g.split(",")]
+    ids = sorted({int(i[1:]) for i in cited if int(i[1:]) <= len(facts)})
     known = {x for f in facts for x in f.accounts}
     named = sorted({x for s in text for x in ACCOUNT.findall(s) if x in known})
     note = {

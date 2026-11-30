@@ -113,3 +113,11 @@ def test_check_note_adapter_reuses_aml_pipeline(amount: str) -> None:
     draft = draft_str(package(), S, says)
     expected_clean = amount == "₹25,312.50"
     assert (not draft.check_note_violations) is expected_clean
+
+
+def test_multi_fact_citations_with_spaces() -> None:
+    def says(_messages: list[dict[str, str]]) -> str:
+        return "A hold of ₹19,708.39 followed the complaint of ₹25,312.50. [F02, F06]"
+
+    draft = draft_str(package(), S, says)
+    assert draft.checks[0]["ids"] == ["F02", "F06"] and draft.check_note_violations == []
