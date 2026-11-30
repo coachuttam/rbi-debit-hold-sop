@@ -177,9 +177,23 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 - **Fusion fold:** fusion now fits only on a seeded 50% of train groups whose transactions the detector never saw (`fusion_fold`). Behaviour scores stay out-of-fold, so every fusion input is out of sample.
 - **Reason:** "aml-pipeline's transaction model scored this account's riskiest payment in the last 7 days at 0.93".
 
+## ADR-031: 5-seed results after ADR-025–030 (30 Nov 2026)
+**Setup:** seeds 42–46 (sample, simulator and split redrawn); about 166k rows per seed (114k IBM); 188 s and 956 MB in all. Mean ± sd at a 0.5% daily budget, behaviour / fused / rules:
+- **Headline, median days from first credit to flag:** 1.45 ± 0.20 / 1.59 ± 0.09 / 3.13 ± 0.18.
+- **Recall, all mules:** 17.9 / 18.2 / 18.6%. Fast: 40 / 42 / 49%. Held-out slow_drain: 23 / 23 / 13%. IBM: 0 / 0 / 4.8%.
+- **Precision:** 100 / 100 / 72%.
+
+**Simulated accounts only** (provenance cannot help): fast recall 22 / 24 / 33%; slow_drain 8.7 / 8.6 / 4.0%; days to flag 1.4 / 1.6 / 2.7. Rules beat the model on fast mules there. The model's all-accounts edge partly came from provenance.
+**Leakage probe AUC 0.996 ± 0.0004.** The top cue is now `transaction_mean`: the IBM-trained detector scores simulated rows differently. Before it, within-hour velocity was the top cue.
+**Prevalence:** about 234 active mules a day against 29 flags (4.1% of active accounts are mules). Every method's budget saturates, so FP rates and precision are not informative at these budgets.
+**Transaction detector starved:** only 6–7k training rows (48–68 laundering). A transaction is dropped if either end is in a test group (50%) or the fusion fold (half the rest), so it adds nothing to IBM recall (fused 0–1.4% at 1%). Fusion weights for it are small and unstable (mean coefficient −0.64 to +0.11).
+**Open (needs the owner's call):** the detector split policy, a fix for provenance, and a realistic test prevalence.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
-- Match simulated timing and amount distributions to IBM so the provenance probe nears 0.5 (ADR-028).
+- Provenance leak (probe AUC 0.996, ADR-031): match simulated timing/amounts to IBM, or evaluate synthetic and IBM mules on separate backgrounds.
+- Test prevalence: subsample test mules to a realistic share so budgets do not saturate (ADR-031).
+- Transaction-detector split: account-group exclusion leaves ~6k rows (ADR-031).
 - GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).
