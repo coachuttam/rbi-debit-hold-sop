@@ -1,0 +1,6 @@
+# Bank operating settings for the SOP engine (ADR-041). Not regulatory values: the SOP
+# deadlines themselves come from configs/policy/ (R4-R13).
+escalate_within_hours: 24        # escalate a staff deadline that ends within this time and is not acted on
+release_risk:                    # before an R10 day-31 release, chase police and consider an STR
+  days_after_referral: [20, 25]
+  min_score: 0.5                 # case intake score (trace confidence or detection score) at or above this

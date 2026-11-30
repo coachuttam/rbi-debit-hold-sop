@@ -8,7 +8,7 @@ Every step is written to the audit store.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from mule_sop.workflow.audit import AuditStore
 from mule_sop.workflow.calendar import ManualClock, due_after
@@ -26,13 +26,21 @@ class Grievance:
     resolved: datetime | None = None
     outcome: str | None = None
     missed: bool = False
+    escalated: bool = False
 
 
 class GrievanceTracker:
     """Nodal officer's grievance queue with R13 timers."""
 
-    def __init__(self, policy: Policy, clock: ManualClock, audit: AuditStore) -> None:
+    def __init__(
+        self,
+        policy: Policy,
+        clock: ManualClock,
+        audit: AuditStore,
+        escalate_within: timedelta | None = None,
+    ) -> None:
         self.policy, self.clock, self.audit = policy, clock, audit
+        self.escalate_within = escalate_within
         self.items: dict[str, Grievance] = {}
 
     def file(self, case_id: str, text: str, actor: str = "customer") -> Grievance:
@@ -64,6 +72,11 @@ class GrievanceTracker:
         """Start-of-day job: flag open grievances past their due date (R13)."""
         now = self.clock.now()
         for g in self.queue():
+            soon = self.escalate_within is not None and now <= g.due <= now + self.escalate_within
+            if soon and not g.escalated:  # ADR-041: due within the escalation window
+                g.escalated = True
+                payload = {"alert": "escalation:grievance", "grievance_id": g.grievance_id}
+                self.audit.append(g.case_id, now, "system:alerts", "ALERT", payload)
             if now > g.due and not g.missed:
                 g.missed = True
                 payload = {"deadline": "grievance", "grievance_id": g.grievance_id}

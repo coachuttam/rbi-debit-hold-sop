@@ -4,6 +4,7 @@ seeds: [42, 43, 44, 45, 46]
 start: "2022-09-01"
 span_days: 10                    # simulated transaction world (as tracing/detection)
 horizon_days: 90                 # run the SOP clock this long
+stress_late_share: 0.10         # stress run: this share of staff actions (notice, decision, EDD, grievance) is 3-10 days late (ADR-041)
 detection_budget: 0.005          # bank flow: frozen detection flags the top 0.5% of active accounts/day (test days)
 digital_contact_share: 0.85      # customers with mobile/email on record (R4 digital notice)
 account_scope:                   # a few police holds on first-hop mules go account-level (R3: 2 approvers + reason)

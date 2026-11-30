@@ -24,8 +24,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
+from pathlib import Path
 from typing import Any, Literal
 
+from pydantic import BaseModel, Field
+
+from mule_sop.config import load_yaml
 from mule_sop.workflow.audit import AuditStore
 from mule_sop.workflow.calendar import ManualClock, due_after, next_working_day_end
 from mule_sop.workflow.policy import Policy
@@ -68,6 +72,23 @@ HELD = {
 }  # fmt: skip
 
 
+class ReleaseRisk(BaseModel):
+    days_after_referral: list[int]
+    min_score: float = Field(ge=0, le=1)
+
+
+class OpsSettings(BaseModel):
+    """Bank operating settings (configs/workflow.yaml), not regulatory values (ADR-041)."""
+
+    escalate_within_hours: float = Field(gt=0)
+    release_risk: ReleaseRisk
+
+
+def load_ops(path: Path = Path("configs/workflow.yaml")) -> OpsSettings:
+    """Escalation and release-risk alert settings."""
+    return OpsSettings.model_validate(load_yaml(path))
+
+
 class SopError(ValueError):
     """A request the SOP does not allow (wrong state, approver, or amount)."""
 
@@ -106,6 +127,9 @@ class SopCase:
     deadlines: dict[str, datetime] = field(default_factory=dict)
     times: dict[str, datetime] = field(default_factory=dict)  # hold, notice, explanation, ...
     edd_satisfactory: bool | None = None
+    score: float | None = None  # intake risk: trace confidence or detection score
+    close_reason: str | None = None
+    alerts: list[tuple[str, datetime]] = field(default_factory=list)  # escalations, release risk
     missed: list[str] = field(default_factory=list)
     history: list[tuple[datetime, str, str]] = field(default_factory=list)
 
@@ -122,8 +146,10 @@ class SopEngine:
         clock: ManualClock,
         audit: AuditStore,
         balance: Callable[[str, datetime], float],
+        ops: OpsSettings | None = None,
     ) -> None:
         self.policy, self.clock, self.audit, self.balance = policy, clock, audit, balance
+        self.ops = ops
         self.cases: dict[str, SopCase] = {}
         self._open: dict[str, str] = {}  # account -> open case id
 
@@ -149,6 +175,9 @@ class SopEngine:
         case.state = to
         if to in TERMINAL:
             case.times.setdefault("closed", now)
+            case.close_reason = case.close_reason or str(
+                why.get("why") or why.get("reason") or why.get("kind") or to
+            )
             if self._open.get(case.account_id) == case.case_id:
                 del self._open[case.account_id]
 
@@ -163,16 +192,18 @@ class SopEngine:
     # -- intake -----------------------------------------------------------------
     def flag(
         self, account_id: str, flow: Literal["police", "bank"], source_id: str, actor: str,
-        details: dict[str, Any], digital_contact: bool = True,
+        details: dict[str, Any], digital_contact: bool = True, score: float | None = None,
     ) -> SopCase:  # fmt: skip
         """Open (or join) the account's case for a complaint or an alert."""
         open_id = self._open.get(account_id)
         if open_id is not None:
             case = self.cases[open_id]
             self._log(case, actor, "ANOTHER_SOURCE", {"source_id": source_id, **details})
+            if score is not None:
+                case.score = max(case.score or 0.0, score)
             return case
         case_id = f"CASE{len(self.cases) + 1:06d}"
-        case = SopCase(case_id, account_id, flow, State.FLAGGED, digital_contact)
+        case = SopCase(case_id, account_id, flow, State.FLAGGED, digital_contact, score=score)
         self.cases[case_id] = case
         self._open[account_id] = case_id
         self._log(case, actor, "FLAGGED", {"account_id": account_id, "flow": flow,
@@ -344,14 +375,54 @@ class SopEngine:
                 self._log(case, actor, "DIRECTION_WITH_NOTHING_HELD", {"authority": authority})
             target = State.CONTINUED_BY_ORDER
         payload = {"authority": authority, "kind": kind, "from": str(case.state)}
+        case.close_reason = f"authority direction: {kind}"
         self._set(case, target, actor, payload)
         self._log(case, "system", "CUSTOMER_NOTIFIED_OF_DIRECTION", {"authority": authority})
+
+    # -- alerts ---------------------------------------------------------------------------
+    def _alert(self, case: SopCase, name: str, message: str) -> None:
+        if any(a == name for a, _ in case.alerts):
+            return
+        case.alerts.append((name, self.clock.now()))
+        self._log(case, "system:alerts", "ALERT", {"alert": name, "message": message})
+
+    def _staff_deadlines(self, case: SopCase) -> dict[str, datetime]:
+        """Deadlines the bank's staff own in the current state."""
+        d = case.deadlines
+        if case.state == State.HOLD_PLACED and "notice" in d:
+            return {"notice": d["notice"]}
+        if case.state == State.UNDER_DECISION and "decision" in d:
+            return {"decision": d["decision"]}
+        if case.state == State.EDD_IN_PROGRESS and case.edd_satisfactory is None:
+            return {"edd": d["police_window"]}
+        return {}
+
+    def _alerts(self, case: SopCase) -> None:
+        """Escalate staff deadlines about to pass; flag day-31 release risk (ADR-041)."""
+        if self.ops is None:
+            return
+        now = self.clock.now()
+        window = timedelta(hours=self.ops.escalate_within_hours)
+        for name, due in self._staff_deadlines(case).items():
+            if now <= due <= now + window:
+                self._alert(case, f"escalation:{name}", f"{name} due {due:%d %b %H:%M}, not done")
+        risk = self.ops.release_risk
+        referral = case.times.get("referral")
+        scored = (case.score or 0.0) >= risk.min_score
+        if case.state == State.EDD_IN_PROGRESS and referral is not None and scored:
+            for day in risk.days_after_referral:
+                if now >= due_after(referral, day - 1):  # start of day `day` after referral
+                    message = "no police direction: chase police; file STR before day-31 release"
+                    self._alert(case, f"release_risk:day{day}", message)
 
     # -- daily job ------------------------------------------------------------------
     def tick(self) -> None:
         """Start-of-day job: act on every deadline that has passed (calendar days)."""
         now = self.clock.now()
         for case in list(self.cases.values()):
+            if case.state in TERMINAL:
+                continue
+            self._alerts(case)
             if case.state in TERMINAL:
                 continue
             d = case.deadlines

@@ -42,7 +42,7 @@ from mule_sop.tracing.ledger import Ledger, build_ledger
 from mule_sop.tracing.trace import trace
 from mule_sop.workflow.audit import AuditStore
 from mule_sop.workflow.calendar import ManualClock, next_working_day_end
-from mule_sop.workflow.engine import HELD, SopEngine, SopError, State
+from mule_sop.workflow.engine import HELD, OpsSettings, SopEngine, SopError, State, load_ops
 from mule_sop.workflow.grievance import GrievanceTracker
 from mule_sop.workflow.policy import Policy, load_policy
 
@@ -97,15 +97,20 @@ class Simulation:
         ledger: Ledger,
         labels: pd.Series,
         audit_path: Path,
+        ops: OpsSettings | None = None,
+        late_share: float = 0.0,
     ) -> None:
         self.cfg, self.policy, self.ledger, self.labels = cfg, policy, ledger, labels
+        self.late_share = late_share  # stress run: share of staff actions made late (ADR-041)
+        self.responses: dict[str, str] = {}  # case -> none / genuine / partial (+ ":late")
         self.rng = np.random.default_rng(seed)
         self.clock = ManualClock(datetime.fromisoformat(cfg["start"]))
         if audit_path.exists():  # keep the previous run's store; never edit one
             audit_path.replace(audit_path.with_suffix(".prev.sqlite"))
         self.audit = AuditStore(audit_path)
-        self.engine = SopEngine(policy, self.clock, self.audit, self._balance)
-        self.grievances = GrievanceTracker(policy, self.clock, self.audit)
+        self.engine = SopEngine(policy, self.clock, self.audit, self._balance, ops)
+        within = timedelta(hours=ops.escalate_within_hours) if ops else None
+        self.grievances = GrievanceTracker(policy, self.clock, self.audit, within)
         self.bank = load_bank()
         self.queue: list[tuple[datetime, int, Callable[[], None]]] = []
         self._seq = 0
@@ -125,6 +130,12 @@ class Simulation:
     def group(self, account: str) -> str:
         return "mule" if self.labels.get(account) == Label.MULE.value else "genuine"
 
+    def late(self, when: datetime) -> datetime:
+        """A staff action, made late by 3-10 days in the stress run."""
+        if self.late_share > 0 and self.rng.random() < self.late_share:
+            return when + self.days([3.0, 10.0])
+        return when
+
     def staff(self, key: str) -> str:
         return str(self.cfg["staff"][key])
 
@@ -140,8 +151,9 @@ class Simulation:
             digital = bool(self.rng.random() < self.cfg["digital_contact_share"])
             details = {"confidence": prop.confidence}
             case = self.engine.flag(
-                prop.account_id, "police", request_id, "system:ncrp", details, digital
-            )
+                prop.account_id, "police", request_id, "system:ncrp", details, digital,
+                prop.confidence,
+            )  # fmt: skip
             whole = (
                 prop.confidence >= acc["min_confidence"]
                 and len(prop.trace_path) == 1
@@ -163,7 +175,9 @@ class Simulation:
         digital = bool(self.rng.random() < self.cfg["digital_contact_share"])
         source = f"ALERT-{account}"
         details = {"score": score}
-        case = self.engine.flag(account, "bank", source, "system:detection", details, digital)
+        case = self.engine.flag(
+            account, "bank", source, "system:detection", details, digital, score
+        )
         amount = min(self._balance(account, self.clock.now()), float(row["credit_sum_3d_asof"]))
         reasons = [f"Mule risk score {score:.2f} from the detection model."]
         if isinstance(row.get("profile_reason"), str):
@@ -196,7 +210,7 @@ class Simulation:
         when = now
         if not case.digital_contact:  # physical: posted on the next working day afternoon
             when = next_working_day_end(now, self.policy.calendar) - timedelta(hours=8)
-        self.at(when, partial(self.notice, case_id))
+        self.at(self.late(when), partial(self.notice, case_id))
         group = self.group(case.account_id)
         if self.rng.random() < self.cfg["grievance"]["share"][group]:
             filed = now + self.days(self.cfg["grievance"]["file_day"])
@@ -216,6 +230,7 @@ class Simulation:
         probs = self.cfg["responses"][self.group(case.account_id)]
         weights = np.array(list(probs.values()), dtype=float)
         kind = str(self.rng.choice(list(probs), p=weights / weights.sum()))
+        self.responses[case_id] = kind
         if kind != "none":
             reply = self.clock.now() + self.days(self.cfg["reply_day"])
             self.at(reply, partial(self.reply, case_id, kind))
@@ -223,7 +238,9 @@ class Simulation:
     def reply(self, case_id: str, kind: str) -> None:
         if self.engine.receive_explanation(case_id, kind, "customer"):
             decide = self.clock.now() + self.days(self.cfg["bank_decision_days"])
-            self.at(decide, partial(self.decide, case_id, self.cfg["decision"][kind]))
+            self.at(self.late(decide), partial(self.decide, case_id, self.cfg["decision"][kind]))
+        else:
+            self.responses[case_id] = f"{kind}:late"
 
     def decide(self, case_id: str, outcome: Literal["release", "continue"]) -> None:
         if self.engine.case(case_id).state == State.UNDER_DECISION:
@@ -237,7 +254,8 @@ class Simulation:
             self._followed.add(case.case_id)
             ref, group = case.times["referral"], self.group(case.account_id)
             ok = bool(self.rng.random() < self.cfg["edd"]["satisfactory"][group])
-            self.at(ref + self.days(self.cfg["edd"]["days"]), partial(self.edd, case.case_id, ok))
+            edd_at = self.late(ref + self.days(self.cfg["edd"]["days"]))
+            self.at(edd_at, partial(self.edd, case.case_id, ok))
             r = self.rng.random()
             if r < pd_["within_share"] + pd_["late_share"]:
                 window = pd_["within_day"] if r < pd_["within_share"] else pd_["late_day"]
@@ -256,7 +274,8 @@ class Simulation:
     def grieve(self, case_id: str) -> None:
         g = self.grievances.file(case_id, "Please release my funds")
         resolve = partial(self.grievances.resolve, g.grievance_id, "nodal-1", "reviewed")
-        self.at(self.clock.now() + self.days(self.cfg["grievance"]["resolve_days"]), resolve)
+        due = self.clock.now() + self.days(self.cfg["grievance"]["resolve_days"])
+        self.at(self.late(due), resolve)
 
     # -- main loop -------------------------------------------------------------------------
     def run(self) -> None:
@@ -300,7 +319,61 @@ def metrics(sim: Simulation, end: datetime) -> dict[str, Any]:
             key = line.status if line.status in ("released", "continued") else "still_held"
             money[key] += line.amount
             by_group[sim.group(c.account_id)][key] += line.amount
+    genuine_harm: dict[str, dict[str, float]] = {}
+    for c in held:
+        if sim.group(c.account_id) != "genuine":
+            continue
+        kept = sum(x.amount for x in c.lines if x.status != "released")
+        if kept <= 0:
+            continue
+        bucket = (
+            f"{c.state} | reply: {sim.responses.get(c.case_id, 'no notice')} | {c.close_reason}"
+        )
+        slot = genuine_harm.setdefault(bucket, {"inr": 0.0, "cases": 0.0})
+        slot["inr"] += kept
+        slot["cases"] += 1
+    explained = [
+        (c.times["closed"] - c.times["hold"]).total_seconds() / 86_400
+        for c in held
+        if sim.group(c.account_id) == "genuine" and sim.responses.get(c.case_id) == "genuine"
+        and c.state == State.RELEASED and "closed" in c.times
+    ]  # fmt: skip
+    mule_releases: dict[str, dict[str, float]] = {}
+    for c in held:
+        if sim.group(c.account_id) != "mule":
+            continue
+        freed = sum(x.amount for x in c.lines if x.status == "released")
+        if freed <= 0:
+            continue
+        alerted = any(a.startswith("release_risk") for a, _ in c.alerts)
+        for reason in (str(c.close_reason), "all"):
+            slot = mule_releases.setdefault(reason, {"inr": 0.0, "cases": 0.0, "alerted_inr": 0.0,
+                                                  "alerted_cases": 0.0})  # fmt: skip
+            slot["inr"] += freed
+            slot["cases"] += 1
+            slot["alerted_inr"] += freed if alerted else 0.0
+            slot["alerted_cases"] += 1 if alerted else 0
+    escalations: dict[str, int] = {}
+    for c in cases:
+        for a, _ in c.alerts:
+            if a.startswith("escalation"):
+                escalations[a] = escalations.get(a, 0) + 1
+    escalations["escalation:grievance"] = sum(g.escalated for g in sim.grievances.items.values())
+    warned = sum(
+        1 for c in cases for m in c.missed if any(a == f"escalation:{m}" for a, _ in c.alerts)
+    ) + sum(g.missed and g.escalated for g in sim.grievances.items.values())
+    release_alerts = sum(1 for c in cases for a, _ in c.alerts if a.startswith("release_risk"))
     return {
+        "genuine_harm": genuine_harm,
+        "genuine_explained_release_days": float(np.median(explained))
+        if explained
+        else float("nan"),
+        "genuine_explained_released": len(explained),
+        "mule_releases": mule_releases,
+        "release_risk_alerts": release_alerts,
+        "escalations": escalations,
+        "escalations_total": int(sum(escalations.values())),
+        "missed_after_escalation": int(warned),
         "cases": len(cases),
         "police_cases": sum(c.flow == "police" for c in cases),
         "bank_cases": sum(c.flow == "bank" for c in cases),
@@ -319,7 +392,7 @@ def metrics(sim: Simulation, end: datetime) -> dict[str, Any]:
     }
 
 
-def run_seed(settings: Settings, seed: int, out: Path) -> dict[str, Any]:
+def run_seed(settings: Settings, seed: int, out: Path, late_share: float = 0.0) -> dict[str, Any]:
     """Simulate the world, build both feeds, run 90 days, return metrics."""
     t0 = time.time()
     cfg = load_yaml(CONFIG)
@@ -331,7 +404,8 @@ def run_seed(settings: Settings, seed: int, out: Path) -> dict[str, Any]:
     police = police_feed(world, ledger, settings)
     alerts = bank_feed(world, seed, start, span, float(cfg["detection_budget"]))
     policy = load_policy(settings.policy_file)
-    sim = Simulation(cfg, policy, seed, ledger, labels, out / f"audit_seed{seed}.sqlite")
+    name = f"audit_seed{seed}{'_stress' if late_share else ''}.sqlite"
+    sim = Simulation(cfg, policy, seed, ledger, labels, out / name, load_ops(), late_share)
     for when, request_id, proposals in police:
         sim.at(when, partial(sim.police, request_id, proposals))
     for row in alerts.to_dict("records"):
@@ -364,8 +438,93 @@ def _get(runs: list[dict[str, Any]], *path: str) -> list[float]:
     return out
 
 
-def report(runs: list[dict[str, Any]]) -> str:
-    """Markdown summary over seeds."""
+def _keyed(runs: list[dict[str, Any]], section: str) -> list[str]:
+    return sorted({k for r in runs for k in r[section]})
+
+
+def harm_section(runs: list[dict[str, Any]]) -> list[str]:
+    """Genuine money held at day 90, by end state, customer reply and close reason."""
+    lines = [
+        "## Genuine-customer harm (₹ not released at day 90)",
+        "",
+        "| end state / customer reply / reason | ₹ | cases |",
+        "|---|---|---|",
+    ]
+    for key in _keyed(runs, "genuine_harm"):
+        inr = _ms(_get(runs, "genuine_harm", key, "inr"), money=True)
+        lines.append(f"| {key} | {inr} | {_ms(_get(runs, 'genuine_harm', key, 'cases'))} |")
+    days = _ms(_get(runs, "genuine_explained_release_days"))
+    n = _ms(_get(runs, "genuine_explained_released"))
+    lines += [
+        "",
+        f"Genuine customers who explained in time with a genuine explanation: median "
+        f"{days} days from hold to release ({n} cases a seed).",
+        "",
+        "Why genuine accounts end CONTINUED/INOPERATIVE in the simulator "
+        "(configs/workflow_sim.yaml): a genuine customer gives a partial explanation (15%), "
+        "none (10%) or a late one (reply days 8-10), so the bank continues and refers (R6/R7). "
+        "After referral, EDD fails for 10% of genuine accounts (INOPERATIVE_RULES, R10), and "
+        "the police order a continuation for 30% x 80% of referred cases regardless of truth "
+        "(CONTINUED_BY_ORDER, R11).",
+    ]
+    return lines
+
+
+def release_section(runs: list[dict[str, Any]]) -> list[str]:
+    """Mule money released, by reason, and how much a release-risk alert covered."""
+    lines = [
+        "## Release-risk alerts (day 20 and 25 after referral, no police direction)",
+        "",
+        f"Alerts raised: {_ms(_get(runs, 'release_risk_alerts'))} a seed.",
+        "",
+        "| mule money released, by reason | ₹ | cases | alerted ₹ | alerted cases |",
+        "|---|---|---|---|---|",
+    ]
+    for key in _keyed(runs, "mule_releases"):
+        cells = [
+            _ms(_get(runs, "mule_releases", key, "inr"), money=True),
+            _ms(_get(runs, "mule_releases", key, "cases")),
+            _ms(_get(runs, "mule_releases", key, "alerted_inr"), money=True),
+            _ms(_get(runs, "mule_releases", key, "alerted_cases")),
+        ]
+        lines.append(f"| {key} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def _pair(
+    label: str, normal: list[dict[str, Any]], stress: list[dict[str, Any]], *path: str
+) -> str:
+    return f"| {label} | {_ms(_get(normal, *path))} | {_ms(_get(stress, *path))} |"
+
+
+def escalation_section(
+    normal: list[dict[str, Any]], stress: list[dict[str, Any]], late: float
+) -> list[str]:
+    """Escalations and missed deadlines, normal vs stress (staff actions late)."""
+    kinds = sorted({k for r in normal + stress for k in r["escalations"]})
+    missed = sorted({k for r in normal + stress for k in r["missed"]})
+    lines = [
+        f"## Escalations (deadline ends within 24 h, not done): normal vs stress "
+        f"({late:.0%} of staff actions 3-10 days late)",
+        "",
+        "| | normal | stress |",
+        "|---|---|---|",
+        f"| escalations raised | {_ms(_get(normal, 'escalations_total'))} | "
+        f"{_ms(_get(stress, 'escalations_total'))} |",
+        *[_pair(f"- {k}", normal, stress, "escalations", k) for k in kinds],
+        f"| deadlines missed | {_ms(_get(normal, 'missed_total'))} | "
+        f"{_ms(_get(stress, 'missed_total'))} |",
+        *[_pair(f"- {k}", normal, stress, "missed", k) for k in missed],
+        f"| missed deadlines escalated beforehand | {_ms(_get(normal, 'missed_after_escalation'))}"
+        f" | {_ms(_get(stress, 'missed_after_escalation'))} |",
+    ]  # fmt: skip
+    return lines
+
+
+def report(
+    runs: list[dict[str, Any]], stress: list[dict[str, Any]] | None = None, late: float = 0.0
+) -> str:
+    """Markdown summary over seeds (normal run; stress run for escalations)."""
     states = sorted({s for r in runs for s in r["states"]})
     kinds = sorted({k for r in runs for k in r["missed"]})
     genuine_held = [
@@ -412,6 +571,11 @@ def report(runs: list[dict[str, Any]]) -> str:
         "|---|---|",
         *[f"| {s} | {_ms(_get(runs, 'states', s))} |" for s in states],
         "",
+        *harm_section(runs),
+        "",
+        *release_section(runs),
+        "",
+        *(escalation_section(runs, stress, late) + [""] if stress else []),
         "## Caveats",
         "",
         "- Customer replies, EDD outcomes, police directions and grievances are synthetic "
@@ -434,9 +598,13 @@ def main() -> None:
     settings = Settings()
     out = Path(settings.output_dir) / "workflow"
     out.mkdir(parents=True, exist_ok=True)
-    runs = [run_seed(settings, int(s), out) for s in load_yaml(CONFIG)["seeds"]]
-    (out / "report.md").write_text(report(runs))
-    (out / "metrics.json").write_text(json.dumps(runs, indent=1, default=str))
+    cfg = load_yaml(CONFIG)
+    late = float(cfg["stress_late_share"])
+    runs = [run_seed(settings, int(s), out) for s in cfg["seeds"]]
+    stress = [run_seed(settings, int(s), out, late) for s in cfg["seeds"]]
+    (out / "report.md").write_text(report(runs, stress, late))
+    payload = {"normal": runs, "stress": stress}
+    (out / "metrics.json").write_text(json.dumps(payload, indent=1, default=str))
     print((out / "report.md").read_text())
 
 
