@@ -357,12 +357,11 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
    - In the normal run every escalation is a physical notice posted on its last allowed day.
    - In the stress run most misses are **digital notices**: their R4 deadline is the hold moment ("immediate"), so no escalation window exists and any delay is a miss.
 
-**Open (owner's call):** a same-day grace for digital notices (bank policy), so delays can be escalated before they become misses.
+**Resolved (owner, after review):** the final text says "promptly", not "immediately". `notice.digital_deadline_hours: 4` is the bank's interpretation (VERIFY against official text), with an escalation at 2 hours if the notice isn't sent (`configs/workflow.yaml`). Physical notices keep the 24 h escalation. The engine's `poll()` runs alerts at any time; the simulation polls hourly. REGULATORY.md R4 is updated.
 
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010).
 - Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
-- Digital notice grace window (R4 "immediate"; ADR-041).
 - GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).

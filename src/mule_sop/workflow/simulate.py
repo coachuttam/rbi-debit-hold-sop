@@ -286,12 +286,16 @@ class Simulation:
             self.engine.tick()
             self.grievances.tick()
             self.follow_referrals()
-            end = midnight + timedelta(days=1)
-            while self.queue and self.queue[0][0] < end:
-                when, _, action = heapq.heappop(self.queue)
-                self.clock.set(max(self.clock.now(), when))
-                action()
-                self.follow_referrals()
+            for hour in range(1, 25):  # hourly alert poll (R4 notice escalation at 2 h)
+                end = midnight + timedelta(hours=hour)
+                while self.queue and self.queue[0][0] < end:
+                    when, _, action = heapq.heappop(self.queue)
+                    self.clock.set(max(self.clock.now(), when))
+                    action()
+                    self.follow_referrals()
+                if hour < 24:
+                    self.clock.set(max(self.clock.now(), end))
+                    self.engine.poll()
 
 
 def metrics(sim: Simulation, end: datetime) -> dict[str, Any]:

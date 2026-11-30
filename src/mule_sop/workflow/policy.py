@@ -28,7 +28,7 @@ class Hold(BaseModel):
 
 
 class Notice(BaseModel):
-    digital_when_contact_on_record: str  # R4: "immediate"
+    digital_deadline_hours: float = Field(gt=0)  # R4 "promptly": bank interpretation, VERIFY
     physical_deadline: str  # R4: "end_of_next_working_day"
     must_include: list[str]  # R4
 

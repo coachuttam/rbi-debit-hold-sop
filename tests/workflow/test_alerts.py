@@ -91,3 +91,29 @@ def test_grievance_escalates_on_its_last_day() -> None:
     clock.set(start_of(30))
     t.tick()
     assert g.escalated and not g.missed
+
+
+def test_digital_notice_is_due_in_4_hours_and_escalated_at_2() -> None:
+    e = engine()
+    case = e.flag("ACC", "police", "C1", "system", {}, digital_contact=True)
+    e.propose(case.case_id, "analyst-1", 5_000.0, "C1", [])
+    e.approve(case.case_id, "C1", "officer-2", "senior_officer")  # hold at DAY0 10:00
+    e.clock.set(DAY0 + timedelta(hours=1, minutes=59))
+    e.poll()
+    assert names(e, case.case_id) == []
+    e.clock.set(DAY0 + timedelta(hours=2))
+    e.poll()
+    assert names(e, case.case_id) == ["escalation:notice"]
+    e.clock.set(DAY0 + timedelta(hours=3, minutes=59))
+    e.send_notice(case.case_id, "sms", "system")
+    assert not e.case(case.case_id).missed  # within the 4-hour "promptly" window (R4)
+
+
+def test_digital_notice_after_4_hours_is_missed() -> None:
+    e = engine()
+    case = e.flag("ACC", "police", "C1", "system", {}, digital_contact=True)
+    e.propose(case.case_id, "analyst-1", 5_000.0, "C1", [])
+    e.approve(case.case_id, "C1", "officer-2", "senior_officer")
+    e.clock.set(DAY0 + timedelta(hours=4, minutes=5))
+    e.send_notice(case.case_id, "sms", "system")
+    assert e.case(case.case_id).missed == ["notice"]

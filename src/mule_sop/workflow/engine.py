@@ -81,6 +81,7 @@ class OpsSettings(BaseModel):
     """Bank operating settings (configs/workflow.yaml), not regulatory values (ADR-041)."""
 
     escalate_within_hours: float = Field(gt=0)
+    notice_escalate_after_hours: float = Field(gt=0)
     release_risk: ReleaseRisk
 
 
@@ -283,8 +284,10 @@ class SopEngine:
             return amount
         case.times["hold"] = now
         self._move(case, State.HOLD_PLACED, "system", payload)
-        if case.digital_contact:  # R4: digital notice immediately
-            case.deadlines["notice"] = now
+        if case.digital_contact:  # R4 "promptly": digital within digital_deadline_hours
+            case.deadlines["notice"] = now + timedelta(
+                hours=self.policy.notice.digital_deadline_hours
+            )
         else:  # R4: physical notice by end of next working day
             case.deadlines["notice"] = next_working_day_end(now, self.policy.calendar)
         if self.policy.timers.explanation_starts_from == "hold":  # R5
@@ -389,8 +392,8 @@ class SopEngine:
     def _staff_deadlines(self, case: SopCase) -> dict[str, datetime]:
         """Deadlines the bank's staff own in the current state."""
         d = case.deadlines
-        if case.state == State.HOLD_PLACED and "notice" in d:
-            return {"notice": d["notice"]}
+        if case.state == State.HOLD_PLACED and "notice" in d and not case.digital_contact:
+            return {"notice": d["notice"]}  # digital notices escalate at 2 h instead (R4)
         if case.state == State.UNDER_DECISION and "decision" in d:
             return {"decision": d["decision"]}
         if case.state == State.EDD_IN_PROGRESS and case.edd_satisfactory is None:
@@ -403,6 +406,12 @@ class SopEngine:
             return
         now = self.clock.now()
         window = timedelta(hours=self.ops.escalate_within_hours)
+        hold = case.times.get("hold")
+        late_notice = hold is not None and now >= hold + timedelta(
+            hours=self.ops.notice_escalate_after_hours
+        )
+        if case.state == State.HOLD_PLACED and case.digital_contact and late_notice:  # R4
+            self._alert(case, "escalation:notice", "digital notice not sent yet")
         for name, due in self._staff_deadlines(case).items():
             if now <= due <= now + window:
                 self._alert(case, f"escalation:{name}", f"{name} due {due:%d %b %H:%M}, not done")
@@ -414,6 +423,12 @@ class SopEngine:
                 if now >= due_after(referral, day - 1):  # start of day `day` after referral
                     message = "no police direction: chase police; file STR before day-31 release"
                     self._alert(case, f"release_risk:day{day}", message)
+
+    def poll(self) -> None:
+        """Alerts only (escalations, release risk); safe to run any time, e.g. hourly."""
+        for case in list(self.cases.values()):
+            if case.state not in TERMINAL:
+                self._alerts(case)
 
     # -- daily job ------------------------------------------------------------------
     def tick(self) -> None:

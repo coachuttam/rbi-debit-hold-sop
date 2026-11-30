@@ -21,7 +21,7 @@ hold:                                  # R3
   account_level_requires_reason: true
 
 notice:                                # R4
-  digital_when_contact_on_record: immediate
+  digital_deadline_hours: 4            # "promptly" (final text): bank's interpretation, 4 h after the hold. VERIFY against official text
   physical_deadline: end_of_next_working_day
   must_include: [reasons, removal_process, officer_contact, explanation_request]
 
