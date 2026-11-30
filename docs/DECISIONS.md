@@ -7,7 +7,7 @@ Short records of design choices. Add one entry per decision: date, decision, why
 - **aml-pipeline** has no `pyproject.toml`, so it is not pip-installed. `scripts/link_old_repos.sh` writes a `.pth` file into `.venv` that puts `~/aml-pipeline` on the path (Option A).
 - **Only `src/mule_sop/_compat/pipeline.py` may import `src.*`**; everything else imports from `_compat`. `tests/test_compat_boundary.py` enforces this.
 - **aml-gnn-transfer** is used from Colab only (`notebooks/gnn_mule_scores.ipynb`), never linked locally.
-- Vendor (copy with a source header) only files we must change. None so far.
+- Vendor (copy with a source header) only files we must change. So far: `gnn_export.py` (ADR-013).
 
 **Reused module paths (aml-pipeline, via `_compat`):**
 
@@ -17,12 +17,12 @@ Short records of design choices. Add one entry per decision: date, decision, why
 | `src/ollama_generate.py` | `chat` (local Ollama `/api/chat`, standard library only) |
 | `src/evidence_flow.py` | `flow_selection` (onward/backward money flow = evidence subgraph) |
 | `src/gnn_scores.py` | `GnnScores`, `load_gnn_scores`, `second_opinion_text` |
-| `src/gnn_export.py` | run unchanged in Colab by `notebooks/gnn_mule_scores.ipynb` |
+| `src/gnn_export.py` | vendored for HI-Small as `notebooks/vendor/gnn_export_hi_small.py` (ADR-013) |
 
 From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpoint loading, through `gnn_export.py`. Kept for later (not used yet): `src/goaml_draft.py`, `src/goaml_check.py` (ADR-010), `src/audit_log.py`.
 
 **Why:** keeps the finished pipeline demo safe; reuses the GNN, explanations and LLM setup; one file to fix if that repo changes.
-**Consequence:** Colab runs that join GNN account scores must simulate on the same dataset as the export (LI-Small); the laptop sample is HI-Small, so the two don't share ids.
+**Consequence:** Colab runs that join GNN account scores must simulate on the same dataset as the export. Since ADR-013 both are HI-Small.
 
 ## ADR-002: Build to the final RBI directions, not the draft (30 Nov 2026)
 **Decision:** use the 27 Nov 2026 directions (7/7/30/day-31 timers, no ₹1,000 threshold, higher-level approval).
@@ -68,10 +68,19 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 
 ## ADR-012: Account-level aggregation from open_date (30 Nov 2026)
 **Decision:** `mule_sop.detection.windows.account_window_features` turns transactions into per-account features over 7/30/90 days counted from `open_date` (counts, sums, unique counterparties, pass-through ratio, round-credit and night shares, days to first and first big credit). The simulator checks and the behaviour model (Part 3) use it.
-**Open point:** windows from opening describe new accounts only. Older accounts (most look-alikes) get zeros, so trailing "as-of" windows may also be needed. Decide in Part 3.
+**Open point (closed by ADR-014):** windows from opening describe new accounts only; older accounts (most look-alikes) get zeros.
+
+## ADR-013: HI-Small everywhere; GNN = HI-Small source model (30 Nov 2026)
+**Decision:** every run (laptop sample, simulator, Colab GNN export, evaluation) uses IBM HI-Small. The GNN signal comes from Project 4's HI-Small source model `pna_source_f1.0_s0` (Multi-PNA + EU, 10 epochs, best epoch 8; HI-Small validation F1 0.582, test F1 0.666), `checkpoint_True.tar` in its model folder on Drive. aml-pipeline `gnn_export.py` hard-codes the LI-Small fine-tune, so it is vendored as `notebooks/vendor/gnn_export_hi_small.py` with only its constants changed (run id, dataset, recorded F1, `finetuned=False`, `Small_HI`). Ruff skips `notebooks/vendor`.
+**Why:** the simulator's base is HI-Small, so GNN account scores now share ids with it; no LI-Small/HI-Small split.
+**Consequences:** replaces ADR-001's LI-Small note. The GNN learned from HI-Small training-period laundering labels, so only its validation/test scores are used (as exported). Evaluation must keep simulator splits inside those periods, or the GNN sees its own training data. Fallback if the checkpoint is lost: LI-Small, on Colab only.
+
+## ADR-014: Trailing as-of windows next to open_date windows (30 Nov 2026)
+**Decision:** add per-account features over the 7/30/90 days **before the score date** (as-of) and keep the open_date windows (ADR-012). The behaviour model uses both sets. Evaluation reports genuine look-alikes separately from other genuine accounts.
+**Why:** open_date windows give zeros for older accounts, which include most look-alikes; trailing windows describe every account at the moment it is scored.
+**Consequence:** features are computed as of a score date, using only transactions before it (no look-ahead). The open-date set stays for early-life signals.
 
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
-- Trailing windows in addition to open_date windows (ADR-012).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).
