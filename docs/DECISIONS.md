@@ -294,6 +294,23 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 
 **Main table at the default** (proportional / fifo / lifo / LIBR / naive): capture 80.1 / 78.6 / 76.9 / 62.3 / 100%; innocent accounts 1.2 / 6.0 / 0 / 0 / 28.6; innocent ₹ ₹0 / ₹0 / ₹0 / ₹0.2L / ₹7.4L; accounts held 314 / 150 / 145 / 164 / 350. Proportional stays the default rule. 5 seeds, 161 s, 364 MB.
 
+## ADR-039: SOP engine (D) and audit store (F) (30 Nov 2026)
+**Decision:** `workflow/engine.py` implements DESIGN §4 with every value from `configs/policy/india_rbi_2026.yaml`, citing rule IDs in comments.
+- **Cases and inputs:** one case per account and open episode. Inputs are tracing `HoldProposal`s (police flow) or detection alerts (bank flow). A later complaint on a held account adds a hold-ledger line, and the case's timers run from its first hold.
+- **Maker-checker (R2):** the maker can't approve, and the checker's level must reach `approval.min_level` on the bank's ladder (`approval.levels`).
+- **Account-level holds (R3):** also need a reason and a second, different approver.
+- **Ledger:** one line per complaint. A new line is capped at balance minus the active lines, so the total never exceeds the balance; each complaint can be released separately.
+- **Timers** (calendar days, injected clock): a deadline is the end of day D + N, and `tick()` runs at the start of each day.
+  - No explanation → REFERRED (R7) → EDD (R9).
+  - Day 31 after referral with no direction → RELEASED if EDD is satisfactory, else INOPERATIVE_RULES (R10).
+  - Bank-side deadlines (notice R4, decision R6, EDD) are recorded as missed.
+  - `timers.explanation_starts_from` (hold | notice) is honoured.
+- **Notices:** physical notices are due by the end of the next working day (weekends plus a policy holiday list, marked EXAMPLE).
+- **AUTHORITY_DIRECTION (R11):** works from any state and is followed by a customer-notice event.
+- **Audit (F):** new SQLite store (`workflow/audit.py`); aml-pipeline's `audit_log` (analyst-decision JSONL, wall-clock time, a "clear" command) doesn't fit. Triggers refuse UPDATE and DELETE, each row has a payload SHA-256 and a chain hash (`verify()` catches edits), and `retain_until` = hold + 5 years (R12).
+
+**Tests:** explanation day 6/7/8, decision 6/7/8 days after the explanation, release day 30/31/32 after referral, the notice deadline, maker-checker, account-level two-approver, ledger caps and per-complaint release, and authority direction from 9 states.
+
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010).
