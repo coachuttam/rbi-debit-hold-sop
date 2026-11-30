@@ -56,7 +56,7 @@ Banks must identify highly suspicious transactions and accounts using objective 
 
 | ID | Component | Priority |
 | --- | --- | --- |
-| A | Detection layer: onboarding, behaviour, GNN and external scores, with reasons | P0 |
+| A | Detection layer: onboarding, behaviour, GNN and external scores, with reasons (GNN explained by an evidence subgraph) | P0 |
 | B | Profile check: activity vs declared income/occupation | P0 |
 | C | Fund tracing + hold calculator: hop-by-hop, confidence decay, hold per account | P0 |
 | D | SOP workflow engine: states and timers, per-country config | P0 |

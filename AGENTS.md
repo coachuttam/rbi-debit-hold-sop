@@ -32,7 +32,9 @@ docs/          PRD, architecture, design, regulatory, data, decisions
 ## Commands
 
 ```bash
-pip install -e ../aml-pipeline -e ../aml-gnn-transfer -e ".[dev]"
+uv venv --python 3.12.12 .venv && source .venv/bin/activate   # ADR-011
+uv pip install -e ".[dev,pipeline]"
+scripts/link_old_repos.sh       # .pth link to ~/aml-pipeline (ADR-001)
 pytest -q                      # all tests must pass before commit
 ruff check . && ruff format .  # lint + format
 mypy src                       # type check

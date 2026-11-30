@@ -14,15 +14,17 @@ IBM AML gives a transaction graph with laundering labels but no account-opening 
 | Noise | Random timing jitter, partial drains, dormant-then-active genuine accounts |
 | Police requests | Victim → mule → ... chains with a reported amount, for tracing tests |
 
-Every synthetic row carries `synthetic=True`.
+Every synthetic row carries `synthetic=True`. Code: `src/mule_sop/simulator/`, run with `python -m mule_sop.simulator.run`.
+
+**Account-level aggregation:** `detection/windows.py` turns transactions into account features per 7/30/90 days from `open_date` (ADR-012). Used to check the simulated lifecycle and as behaviour-model input.
 
 ## 2. Detection (A) and profile check (B)
 
 | Signal | Model | Explanation |
 | --- | --- | --- |
 | Onboarding | LightGBM on BAF features | SHAP top factors |
-| Behaviour (7/30/90-day windows) | LightGBM on features: days to first big credit, unique senders, pass-through ratio, drain speed, round amounts, night share | SHAP |
-| Graph | Existing GNN from `aml-gnn-transfer`, fine-tuned on mule labels, scored by account age | Highlighted subgraph (neighbours, shared devices) |
+| Behaviour (7/30/90-day windows from `open_date`, `detection/windows.py`) | LightGBM on features: days to first big credit, unique senders, pass-through ratio, drain speed, round amounts, night share | SHAP |
+| Graph | Existing GNN from `aml-gnn-transfer`, fine-tuned on mule labels, scored by account age | Evidence subgraph (`evidence_flow`: money in/out, neighbours, shared devices) + GNN second-opinion line (`gnn_scores.second_opinion_text`); no GNNExplainer (ADR-009) |
 | External | MuleHunter/Clari5/AMLOCK score as a feature (optional; missing allowed) | Passed through as a named reason |
 | Profile mismatch (B) | Rule: credits in window ÷ (declared income × window/365); occupation-based expected activity | Plain sentence: "₹40L credited in 90 days vs ₹6L/yr declared (27×)" |
 

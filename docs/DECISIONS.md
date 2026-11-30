@@ -2,10 +2,27 @@
 
 Short records of design choices. Add one entry per decision: date, decision, why, consequences.
 
-## ADR-001: New repo that imports existing work (30 Nov 2026)
-**Decision:** build in `amlock-mule-sop`; import `aml-pipeline` and `aml-gnn-transfer` as editable packages; never modify them.
-**Why:** keeps the finished pipeline demo safe; reuses the GNN, explanations and LLM investigator; shows a clear progression.
-**Consequence:** copy code only when a change is unavoidable, and note it here.
+## ADR-001: New repo that imports existing work (30 Nov 2026; updated 30 Nov 2026)
+**Decision:** build in `amlock-mule-sop`; reuse `aml-pipeline` and `aml-gnn-transfer` without ever modifying them.
+- **aml-pipeline** has no `pyproject.toml`, so it is not pip-installed. `scripts/link_old_repos.sh` writes a `.pth` file into `.venv` that puts `~/aml-pipeline` on the path (Option A).
+- **Only `src/mule_sop/_compat/pipeline.py` may import `src.*`**; everything else imports from `_compat`. `tests/test_compat_boundary.py` enforces this.
+- **aml-gnn-transfer** is used from Colab only (`notebooks/gnn_mule_scores.ipynb`), never linked locally.
+- Vendor (copy with a source header) only files we must change. None so far.
+
+**Reused module paths (aml-pipeline, via `_compat`):**
+
+| Module | What we use |
+| --- | --- |
+| `src/data.py` | `load_in_multignn_order` (IBM CSV loader, `max_rows` cap), `COLUMN_NAMES`, `SECONDS_PER_DAY`, `account_names` ("bank/account" ids) |
+| `src/ollama_generate.py` | `chat` (local Ollama `/api/chat`, standard library only) |
+| `src/evidence_flow.py` | `flow_selection` (onward/backward money flow = evidence subgraph) |
+| `src/gnn_scores.py` | `GnnScores`, `load_gnn_scores`, `second_opinion_text` |
+| `src/gnn_export.py` | run unchanged in Colab by `notebooks/gnn_mule_scores.ipynb` |
+
+From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpoint loading, through `gnn_export.py`. Kept for later (not used yet): `src/goaml_draft.py`, `src/goaml_check.py` (ADR-010), `src/audit_log.py`.
+
+**Why:** keeps the finished pipeline demo safe; reuses the GNN, explanations and LLM setup; one file to fix if that repo changes.
+**Consequence:** Colab runs that join GNN account scores must simulate on the same dataset as the export (LI-Small); the laptop sample is HI-Small, so the two don't share ids.
 
 ## ADR-002: Build to the final RBI directions, not the draft (30 Nov 2026)
 **Decision:** use the 27 Nov 2026 directions (7/7/30/day-31 timers, no ₹1,000 threshold, higher-level approval).
@@ -16,8 +33,8 @@ Short records of design choices. Add one entry per decision: date, decision, why
 **Decision:** the system only proposes holds; maker-checker approval places them; account-level holds need a second approver.
 **Why:** RBI says avoid mechanical account-level holds and requires higher-level approval; protects genuine customers.
 
-## ADR-004: Local LLM via Ollama for drafts (30 Nov 2026)
-**Decision:** reuse the pipeline V2 Ollama setup for referral and STR drafts.
+## ADR-004: Local LLM via Ollama only (30 Nov 2026; updated 30 Nov 2026)
+**Decision:** all LLM calls (referral and STR drafts) go through aml-pipeline `src/ollama_generate.py::chat` via `_compat` (`ollama_chat`), with host and model from `.env`. **Never** `src/llm_client.py` (OpenAI client); the boundary test rejects any import of it.
 **Why:** no case data leaves the machine; matches the bank on-prem story.
 
 ## ADR-005: Colab for GPU, Google Drive for data (30 Nov 2026)
@@ -33,6 +50,28 @@ Short records of design choices. Add one entry per decision: date, decision, why
 **Decision:** one policy YAML per jurisdiction; code reads timers and rules from it.
 **Why:** rules may change; Middle East versions without code changes.
 
+## ADR-008: Data source and laptop sample (30 Nov 2026)
+**Decision:** data paths come from config (`.env` → `mule_sop.config.Settings`). Locally, IBM HI-Small is read in place from `~/aml-gnn-transfer/data/Small_HI/` (read-only), capped at `LOCAL_MAX_ROWS` (default 20k, hard limit 50k), never copied. Tests use made-up data only.
+**Why:** 8 GB laptop; no duplicate data; tests independent of local files.
+
+## ADR-009: GNN explanation = evidence subgraph (30 Nov 2026)
+**Decision:** the graph signal is explained with the evidence subgraph from aml-pipeline `evidence_flow` (money flow into and out of the account) plus `gnn_scores.second_opinion_text`. No GNNExplainer.
+**Why:** already built and tested in aml-pipeline; it shows analysts real transactions, not learned edge masks.
+
+## ADR-010: goAML kept for later; India STR draft is new work (30 Nov 2026)
+**Decision:** aml-pipeline's goAML draft code is kept for a later Middle East version. The India STR draft (FIU-IND) is new work; its format is TBD.
+**Consequence:** module G's STR output format stays open until the FIU-IND format is chosen.
+
+## ADR-011: Python 3.12 via uv (30 Nov 2026)
+**Decision:** `.venv` uses uv-managed CPython 3.12.12 (`uv venv --python 3.12.12 .venv`).
+**Why:** the plan was to match aml-pipeline's environment, but that is the system Python 3.9.6 (Xcode CommandLineTools), below the 3.11+ rule. aml-pipeline's modules import fine on 3.12; its dependencies are the `pipeline` extra in `pyproject.toml`.
+
+## ADR-012: Account-level aggregation from open_date (30 Nov 2026)
+**Decision:** `mule_sop.detection.windows.account_window_features` turns transactions into per-account features over 7/30/90 days counted from `open_date` (counts, sums, unique counterparties, pass-through ratio, round-credit and night shares, days to first and first big credit). The simulator checks and the behaviour model (Part 3) use it.
+**Open point:** windows from opening describe new accounts only. Older accounts (most look-alikes) get zeros, so trailing "as-of" windows may also be needed. Decide in Part 3.
+
 ## Pending
-- Record reusable module paths from the Part 1 code review.
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
+- India STR format (ADR-010).
+- Trailing windows in addition to open_date windows (ADR-012).
+- BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).
