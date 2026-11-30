@@ -30,8 +30,17 @@ META = [
     "is_mule",
     "group",
     "split",
+    "test_group",
+    "fusion_fold",
 ]
-NOT_FEATURES = [*META, "profile_score", "profile_excess", "profile_reason"]
+COMPONENTS = [
+    "profile_score",
+    "profile_excess",
+    "profile_reason",
+    "transaction_max",
+    "transaction_mean",
+]
+NOT_FEATURES = [*META, *COMPONENTS]
 
 
 def score_dates(start: pd.Timestamp, span_days: float) -> list[pd.Timestamp]:
@@ -51,10 +60,15 @@ def build_panel(
     labels: pd.DataFrame,
     dates: list[pd.Timestamp],
     params: DetectionParams,
+    per_txn: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Features for every active account on every score date, plus label columns."""
+    """Features for every active account on every score date, plus label columns.
+
+    `per_txn` is `reused.transaction_features(txns)`; computed here when not given.
+    """
     wp = params.windows.to_params()
-    per_txn = transaction_features(txns, params.reused)
+    if per_txn is None:
+        per_txn = transaction_features(txns, params.reused)
     frames = []
     for day in dates:
         ids = _active(txns, day, params.panel.active_days)
@@ -72,9 +86,17 @@ def build_panel(
 
 
 def assign_split(
-    panel: pd.DataFrame, dates: list[pd.Timestamp], s: SplitSettings, seed: int
+    panel: pd.DataFrame,
+    dates: list[pd.Timestamp],
+    s: SplitSettings,
+    seed: int,
+    fusion_share: float = 0.5,
 ) -> pd.DataFrame:
-    """`split` = train (early date, train group), test (late date, test group) or unused."""
+    """`split` = train (early date, train group), test (late date, test group) or unused.
+
+    Also `test_group`, and `fusion_fold`: a seeded `fusion_share` of the train groups whose
+    transactions the transaction detector never trains on; fusion fits on them (ADR-030).
+    """
     groups = np.array(sorted(panel["group"].unique()))
     rng = np.random.default_rng(seed)
     test_groups = set(groups[rng.random(len(groups)) < s.test_group_share])
@@ -85,7 +107,11 @@ def assign_split(
     split = np.where(
         ~late & ~in_test_group, "train", np.where(late & in_test_group, "test", "unused")
     )
-    return panel.assign(split=split)
+    train_groups = np.array(sorted(set(groups) - test_groups))
+    fold = set(train_groups[rng.random(len(train_groups)) < fusion_share])
+    return panel.assign(
+        split=split, test_group=in_test_group, fusion_fold=panel["group"].isin(fold)
+    )
 
 
 def feature_columns(panel: pd.DataFrame) -> list[str]:

@@ -14,6 +14,7 @@ Reused (aml-pipeline paths):
 - src/features_base.py   `build_features`, `add_account_codes`: velocity, degree, in/out
 - src/features_extra.py  `build_extra_features`: per-txn new-partner counts
 - src/typology_rules.py  `RuleSettings`, `is_hub`, `payers`, `payees`: hub / fan-in rule
+- src/model.py           `train_detector`: LightGBM transaction detector (Phase E recipe)
 - src/reasons.py         `reason_text`, `strength_label`: SHAP reason -> plain sentence
 """
 
@@ -22,6 +23,7 @@ from __future__ import annotations
 from src.data import (
     COLUMN_NAMES,
     SECONDS_PER_DAY,
+    DaySplit,
     account_names,
     load_in_multignn_order,
 )
@@ -34,11 +36,14 @@ from src.gnn_scores import (
     second_opinion_text,
 )
 from src.ground_truth import read_patterns
+from src.model import train_detector
 from src.ollama_generate import chat as ollama_chat
 from src.reasons import reason_text, strength_label
 from src.typology_rules import RuleSettings, is_hub, payees, payers
 
 __all__ = [
+    "DaySplit",
+    "train_detector",
     "RuleSettings",
     "add_account_codes",
     "build_extra_features",

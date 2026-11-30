@@ -60,3 +60,9 @@ def test_reasons_merge_components_by_push() -> None:
 def test_risk_score_schema() -> None:
     r = risk_score("SIM-MULE0001", 0.87, {"behaviour": 2.1, "gnn": None}, ["P"])
     assert r.score == 0.87 and r.components["gnn"] is None
+
+
+def test_other_component_reasons_rank_by_push() -> None:
+    push = pd.Series({"behaviour": 0.5, "transaction_max": 2.0})
+    got = fused_reasons(push, [(1.0, "B1")], None, 3, {"transaction_max": "T"})
+    assert got == ["T", "B1"]

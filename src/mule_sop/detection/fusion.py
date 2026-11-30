@@ -17,7 +17,15 @@ from sklearn.preprocessing import StandardScaler
 
 from mule_sop.schemas import RiskScore
 
-ALL_COMPONENTS = ("onboarding", "behaviour", "profile", "gnn", "external")
+ALL_COMPONENTS = (
+    "onboarding",
+    "behaviour",
+    "profile",
+    "transaction_max",
+    "transaction_mean",
+    "gnn",
+    "external",
+)
 
 
 class FusionSettings(BaseModel):
@@ -66,8 +74,12 @@ def fused_reasons(
     behaviour_reasons: list[tuple[float, str]],
     profile_reason: str | None,
     top: int,
+    others: dict[str, str] | None = None,
 ) -> list[str]:
-    """Top reasons across components, largest push first; only components that raise."""
+    """Top reasons across components, largest push first; only components that raise.
+
+    `others` maps further components (e.g. transaction_max) to their own sentence.
+    """
     candidates: list[tuple[float, str]] = []
     b = float(push.get("behaviour", 0.0))
     total = sum(p for p, _ in behaviour_reasons)
@@ -75,6 +87,9 @@ def fused_reasons(
         candidates += [(b * p / total, text) for p, text in behaviour_reasons]
     if profile_reason and float(push.get("profile", 0.0)) > 0:
         candidates.append((float(push["profile"]), profile_reason))
+    for component, text in (others or {}).items():
+        if float(push.get(component, 0.0)) > 0:
+            candidates.append((float(push[component]), text))
     candidates.sort(key=lambda c: c[0], reverse=True)
     return [text for _, text in candidates[:top]]
 

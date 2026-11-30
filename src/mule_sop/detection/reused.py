@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 
 class ReusedSettings(BaseModel):
+    leaky_columns: list[str]  # never used: they reveal simulated rows (ADR-019)
     sender_columns: list[str]
     receiver_columns: list[str]
     hub_window_days: float
@@ -59,7 +60,10 @@ def _pipeline_frame(txns: pd.DataFrame) -> pd.DataFrame:
 
 
 def transaction_features(txns: pd.DataFrame, s: ReusedSettings) -> pd.DataFrame:
-    """Past-only per-transaction features, with ts, from_acct and to_acct (sorted by ts)."""
+    """Past-only per-transaction aml-pipeline features (sorted by ts), leaky ones dropped.
+
+    Keeps ts, from_acct, to_acct and, when present, is_laundering and synthetic.
+    """
     from mule_sop._compat.pipeline import (
         add_account_codes,
         build_extra_features,
@@ -69,10 +73,17 @@ def transaction_features(txns: pd.DataFrame, s: ReusedSettings) -> pd.DataFrame:
     ordered = txns.sort_values("ts", kind="stable").reset_index(drop=True)
     frame = add_account_codes(_pipeline_frame(ordered))
     table = pd.concat([build_features(frame), build_extra_features(frame)], axis=1)
-    keep = s.sender_columns + s.receiver_columns
+    keep = [c for c in table.columns if c not in s.leaky_columns]
     out: pd.DataFrame = table[keep].astype("float32")
-    result: pd.DataFrame = pd.concat([ordered[["ts", "from_acct", "to_acct"]], out], axis=1)
+    meta = [c for c in ("ts", "from_acct", "to_acct", "is_laundering", "synthetic") if c in ordered]
+    result: pd.DataFrame = pd.concat([ordered[meta], out], axis=1)
     return result
+
+
+def detector_columns(per_txn: pd.DataFrame, s: ReusedSettings) -> list[str]:
+    """aml-pipeline's detector features minus the leaky ones (same order as built)."""
+    meta = {"ts", "from_acct", "to_acct", "is_laundering", "synthetic"}
+    return [c for c in per_txn.columns if c not in meta and c not in s.leaky_columns]
 
 
 def _hub_features(txns: pd.DataFrame, score_date: pd.Timestamp, s: ReusedSettings) -> pd.DataFrame:

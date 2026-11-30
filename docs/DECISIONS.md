@@ -169,6 +169,14 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 ## ADR-029: Scale-up within 200k rows (30 Nov 2026)
 **Decision:** 70 rings (314 mule + 139 beneficiary accounts), 100 each of students, merchants and salary look-alikes (300), and 2,500 synthetic normal customers: about 52k simulated rows. The IBM background is thinned to 140k (`base.sample.max_rows`), and a run over 200k total rows fails. Seed 42: 166,085 rows (114,112 IBM), 33 s and 871 MB per seed.
 
+## ADR-030: aml-pipeline transaction detector as a fusion component (30 Nov 2026)
+**Decision:** aml-pipeline's `model.train_detector` (Phase E recipe: early stopping on validation PR-AUC, class-weight search; via `_compat`) is **retrained** on IBM rows of the HI-Small sample. The saved aml-pipeline model is LI-Small (ADR-013), so it isn't loaded.
+- **Training rows:** IBM only, before the first test date, touching no test-group or fusion-fold account. The last 25% by time is its validation.
+- **Features:** aml-pipeline's 29 (16 base + 13 extra) minus the leaky format/currency/cross-bank ones.
+- **Account scores:** every transaction is scored; each account gets `transaction_max` and `transaction_mean` over the trailing 7 days. Both enter fusion, not the behaviour model.
+- **Fusion fold:** fusion now fits only on a seeded 50% of train groups whose transactions the detector never saw (`fusion_fold`). Behaviour scores stay out-of-fold, so every fusion input is out of sample.
+- **Reason:** "aml-pipeline's transaction model scored this account's riskiest payment in the last 7 days at 0.93".
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).

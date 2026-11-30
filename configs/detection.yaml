@@ -15,6 +15,7 @@ reused:                          # aml-pipeline features via _compat (ADR-019)
   # Per-transaction, past-only; an account takes the values of its last txn before the
   # score date. Format/currency/cross-bank flags are left out: synthetic rows use Indian
   # channels and IBM rows do not, so they would reveal which rows are synthetic.
+  leaky_columns: [payment_format_code, payment_currency_code, is_cross_bank, is_currency_change]
   sender_columns: [sender_sent_1h, sender_sent_24h, sender_sent_7d, sender_out_degree,
                    sender_in_degree, sender_in_out_ratio, sender_new_partners_24h, sender_new_partners_7d]
   receiver_columns: [receiver_received_1h, receiver_received_24h, receiver_received_7d,
@@ -53,6 +54,8 @@ fusion:                          # logistic regression over component scores (AD
     onboarding: false            # BAF onboarding score; off until BAF data is available
     behaviour: true              # out-of-fold LightGBM log-odds
     profile: true                # profile check (B)
+    transaction_max: true        # aml-pipeline transaction detector: riskiest txn in the window (ADR-030)
+    transaction_mean: true       # ... and its mean over the window
     gnn: false                   # off: the GNN export scores IBM accounts only, so presence would reveal synthetic rows
     external: false              # optional external score (e.g. MuleHunter.AI); off when not supplied
   C: 1.0                         # inverse L2 strength
@@ -69,3 +72,8 @@ evaluation:                      # daily alert budget = share of active accounts
   budgets: [0.001, 0.005, 0.01]
   default_budget: 0.005
   seeds: [42, 43, 44, 45, 46]    # each seed redraws the IBM sample, the simulator and the split (ADR-026)
+
+transaction_detector:            # aml-pipeline train_detector on IBM rows, aggregated per account (ADR-030)
+  window_days: 7                 # max and mean of the account's transaction scores over the trailing N days
+  validation_share: 0.25         # last share (by time) of the detector's training rows: early stopping + weight choice
+  fusion_share: 0.5              # share of train groups held out of detector training; fusion fits only on them

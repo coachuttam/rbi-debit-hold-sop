@@ -11,6 +11,7 @@ from mule_sop.detection.behaviour import BehaviourSettings
 from mule_sop.detection.evaluate import EvaluationSettings, RuleSettings
 from mule_sop.detection.fusion import FusionSettings
 from mule_sop.detection.reused import ReusedSettings
+from mule_sop.detection.txn_detector import DetectorSettings
 from mule_sop.detection.windows import WindowParams
 from mule_sop.profile.check import ProfileSettings
 
@@ -56,6 +57,7 @@ class DetectionParams(BaseModel):
     fusion: FusionSettings
     rules: RuleSettings
     evaluation: EvaluationSettings
+    transaction_detector: DetectorSettings
 
 
 def load_detection_params(path: Path = Path("configs/detection.yaml")) -> DetectionParams:

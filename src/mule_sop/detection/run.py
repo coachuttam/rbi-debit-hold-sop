@@ -22,11 +22,54 @@ from mule_sop.detection.evaluate import GROUPS, evaluate, rules_score
 from mule_sop.detection.fusion import fit_fusion, fuse, fused_reasons, pushes, risk_score
 from mule_sop.detection.leakage import is_simulated, provenance_probe
 from mule_sop.detection.params import DetectionParams, load_detection_params
+from mule_sop.detection.reused import detector_columns, transaction_features
+from mule_sop.detection.txn_detector import (
+    account_scores_at,
+    fit_detector,
+    score_transactions,
+    training_rows,
+)
 from mule_sop.simulator.ibm import load_ibm_sample
 from mule_sop.simulator.params import load_params
 from mule_sop.simulator.run import data_span_days, simulate
 
 METHODS = {"rules": "rules_score", "behaviour": "behaviour_score", "fused": "fused_score"}
+
+
+def _components(rows: pd.DataFrame, behaviour_score: np.ndarray) -> pd.DataFrame:
+    """Fusion inputs for these rows (disabled ones are ignored by fusion)."""
+    return pd.DataFrame(
+        {
+            "behaviour": behaviour_score,
+            "profile": rows["profile_score"].to_numpy(),
+            "transaction_max": rows["transaction_max"].to_numpy(),
+            "transaction_mean": rows["transaction_mean"].to_numpy(),
+        },
+        index=rows.index,
+    )
+
+
+def add_transaction_scores(
+    panel: pd.DataFrame, per_txn: pd.DataFrame, dates: list[pd.Timestamp], det: DetectionParams
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Fit aml-pipeline's detector (ADR-030) and add per-account max/mean scores to the panel."""
+    s = det.transaction_detector
+    excluded = set(panel.loc[panel["test_group"] | panel["fusion_fold"], "account_id"])
+    rows = training_rows(per_txn, dates[det.split.train_days], excluded)
+    columns = detector_columns(per_txn, det.reused)
+    detector = fit_detector(per_txn, rows, columns, s)
+    scored = score_transactions(detector, per_txn, columns)
+    parts = []
+    for day in dates:
+        part = panel[panel["score_date"] == day]
+        ids = pd.Index(part["account_id"])
+        found = account_scores_at(scored, ids, day, s.window_days)
+        parts.append(part.join(found, on="account_id"))
+    info = {
+        "detector rows": int(rows.sum()),
+        "detector laundering rows": int(per_txn.loc[rows, "is_laundering"].sum()),
+    }
+    return pd.concat(parts).sort_index(), info
 
 
 def score_panel(panel: pd.DataFrame, det: DetectionParams) -> tuple[pd.DataFrame, dict[str, Any]]:
@@ -37,10 +80,10 @@ def score_panel(panel: pd.DataFrame, det: DetectionParams) -> tuple[pd.DataFrame
     y = train["is_mule"].to_numpy()
     oof = behaviour.out_of_fold(train[cols], y, train["group"], det.behaviour, det.seed)
     model = behaviour.train(train[cols], y, det.behaviour, det.seed)
-    fusion_train = pd.DataFrame({"behaviour": oof, "profile": train["profile_score"]})
-    fusion = fit_fusion(fusion_train, y, det.fusion, det.seed)
+    fold = train["fusion_fold"].to_numpy()
+    fusion = fit_fusion(_components(train, oof)[fold], y[fold], det.fusion, det.seed)
     test["behaviour_score"] = behaviour.logit(model, test[cols])
-    inputs = pd.DataFrame({"behaviour": test["behaviour_score"], "profile": test["profile_score"]})
+    inputs = _components(test, test["behaviour_score"].to_numpy())
     test["fused_score"] = fuse(fusion, inputs, det.fusion)
     test["rules_score"] = rules_score(test, det.rules)
     extras = {"model": model, "fusion": fusion, "cols": cols, "inputs": inputs}
@@ -52,15 +95,27 @@ def examples(
 ) -> list[dict[str, Any]]:
     """Fused score and top reasons for the highest-scored test mules and look-alikes."""
     out = []
-    for label in ("mule", "genuine_lookalike"):
-        rows = test[test["label"] == label].sort_values("fused_score", ascending=False)
+    kinds = {
+        "mule": test["label"] == "mule",
+        "IBM mule": test["variant"] == "ibm",
+        "genuine_lookalike": test["label"] == "genuine_lookalike",
+    }
+    for label, mask in kinds.items():
+        rows = test[mask].sort_values("fused_score", ascending=False)
         rows = rows.drop_duplicates("account_id").head(n)
         shap = behaviour.contributions(extras["model"], rows[extras["cols"]])
         push = pushes(extras["fusion"], extras["inputs"].loc[rows.index], det.fusion)
         for i in rows.index:
             row: dict[str, Any] = rows.loc[i].to_dict()
             b = behaviour.top_reasons(shap.loc[i], rows.loc[i], det.behaviour.top_reasons)
-            reasons = fused_reasons(push.loc[i], b, row["profile_reason"], det.fusion.top_reasons)
+            days = det.transaction_detector.window_days
+            txn = {
+                "transaction_max": "aml-pipeline's transaction model scored this account's "
+                f"riskiest payment in the last {days:g} days at {row['transaction_max']:.2f}"
+            }
+            reasons = fused_reasons(
+                push.loc[i], b, row["profile_reason"], det.fusion.top_reasons, txn
+            )
             components: dict[str, float | None] = {k: float(v) for k, v in push.loc[i].items()}
             score = risk_score(
                 str(row["account_id"]),
@@ -239,8 +294,11 @@ def run_seed(settings: Settings, seed: int) -> dict[str, Any]:
         raise ValueError(f"{len(sim.transactions)} rows exceed the laptop limit {LOCAL_ROW_LIMIT}")
     start = pd.Timestamp(base["ts"].min()).normalize()
     dates = score_dates(start, data_span_days(base, start))
-    panel = build_panel(sim.transactions, sim.accounts, sim.labels, dates, det)
-    panel = assign_split(panel, dates, det.split, det.seed)
+    per_txn = transaction_features(sim.transactions, det.reused)
+    panel = build_panel(sim.transactions, sim.accounts, sim.labels, dates, det, per_txn)
+    fusion_share = det.transaction_detector.fusion_share
+    panel = assign_split(panel, dates, det.split, det.seed, fusion_share)
+    panel, detector_info = add_transaction_scores(panel, per_txn, dates, det)
     test, extras = score_panel(panel, det)
     first_credit = sim.transactions.groupby("to_acct")["ts"].min()
     results = {
@@ -261,6 +319,7 @@ def run_seed(settings: Settings, seed: int) -> dict[str, Any]:
         "train mule accounts": train.loc[train["is_mule"] == 1, "account_id"].nunique(),
         "test rows": len(test),
         "features": len(extras["cols"]),
+        **detector_info,
         "fusion coef": dict(zip(det.fusion.enabled(), np.round(coef, 2).tolist(), strict=True)),
         "seconds": round(time.time() - t0),
     }
@@ -270,7 +329,9 @@ def run_seed(settings: Settings, seed: int) -> dict[str, Any]:
         "results_simulated": results_simulated,
         "counts": counts,
         "examples": examples(test, extras, det),
-        "probe": provenance_probe(panel, [*extras["cols"], "profile_score"], seed),
+        "probe": provenance_probe(
+            panel, [*extras["cols"], "profile_score", "transaction_max", "transaction_mean"], seed
+        ),
     }
 
 
