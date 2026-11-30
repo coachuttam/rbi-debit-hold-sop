@@ -151,9 +151,12 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 4. One run, one seed; there are no confidence intervals yet.
 5. Reused features keep aml-pipeline's transaction wording ("The sender's ratio..."), which reads oddly at account level.
 
+## ADR-025: Account wording for every model feature (30 Nov 2026)
+**Decision:** `detection/reasons.py` has account wording for all features, including the reused aml-pipeline ones, which are read at the account's latest payment or credit. For example, "The account has 0.80 payers for every account it pays" replaces "The sender's ratio of incoming to outgoing partners is 0.80". aml-pipeline's transaction wording is no longer used. A test checks every configured feature for transaction phrasing and for the raw-name fallback.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
-- Seed repeats / confidence intervals for ADR-024; account-level wording for reused-feature reasons.
+- Seed repeats / confidence intervals for ADR-024.
 - GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).

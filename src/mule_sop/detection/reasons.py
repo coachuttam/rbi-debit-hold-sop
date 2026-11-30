@@ -1,8 +1,10 @@
-"""Account-level SHAP reasons as plain sentences (ADR-022).
+"""Account-level SHAP reasons as plain sentences (ADR-022, ADR-025).
 
-Window and hub features get account wording here. Reused aml-pipeline features keep
-the wording of aml-pipeline `reasons.reason_text` (via `_compat`). Every sentence ends
-like aml-pipeline's `plain_reason`: "(raises the score by 1.2)."
+Every model feature has account wording here; aml-pipeline's transaction wording
+("The sender's ...") is not used, because these values describe one account. Reused
+per-transaction features are read at the account's latest payment or credit before
+the score date, and the sentence says so. Every sentence ends like aml-pipeline's
+`plain_reason`: "(raises the score by 1.2)."
 """
 
 from __future__ import annotations
@@ -27,6 +29,33 @@ SINGLE = {
     "hub_payers": "{v:.0f} different accounts paid in over the last few days",
     "hub_payees": "The account paid {v:.0f} different accounts over the last few days",
 }
+PAY, CREDIT = "up to its latest payment", "up to its latest credit"
+SPANS = {"1h": "hour", "24h": "24 hours", "7d": "7 days"}
+# Reused aml-pipeline features, read at the account's latest payment (sender_*) or
+# latest credit (receiver_*) before the score date.
+SINGLE |= {
+    f"sender_sent_{k}": f"The account made {{v:.0f}} payments in the {w} {PAY}"
+    for k, w in SPANS.items()
+}
+SINGLE |= {
+    f"receiver_received_{k}": f"The account got {{v:.0f}} credits in the {w} {CREDIT}"
+    for k, w in SPANS.items()
+}
+SINGLE |= {
+    f"sender_new_partners_{k}": f"The account paid {{v:.0f}} new accounts in the {SPANS[k]} {PAY}"
+    for k in ("24h", "7d")
+}
+SINGLE |= {
+    f"receiver_new_senders_{k}": f"{{v:.0f}} new senders paid in the {SPANS[k]} {CREDIT}"
+    for k in ("24h", "7d")
+}
+SINGLE |= {
+    "sender_out_degree": "The account has paid {v:.0f} different accounts so far",
+    "sender_in_degree": "The account has been paid by {v:.0f} different accounts so far",
+    "sender_in_out_ratio": "The account has {v:.2f} payers for every account it pays",
+    "receiver_in_degree": "The account has been paid by {v:.0f} different accounts so far",
+    "receiver_out_degree": "The account has paid {v:.0f} different accounts so far",
+}
 WINDOW = re.compile(r"^(?P<metric>[a-z_]+)_(?P<days>\d+)d(?P<asof>_asof)?$")
 
 
@@ -48,9 +77,7 @@ def reason_text(feature: str, value: float) -> str:
             else f"in the first {days} days after opening"
         )
         return f"{what[0].upper()}{what[1:]} {when}"
-    from mule_sop._compat.pipeline import reason_text as pipeline_reason_text
-
-    return str(pipeline_reason_text(feature, value, {}))
+    return f"{feature.replace('_', ' ').capitalize()} is {value:.3g}"  # unmapped: plain name
 
 
 def plain_reason(feature: str, value: float, push: float) -> str:

@@ -1,5 +1,7 @@
 """Behaviour model and SHAP reasons on made-up features."""
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -12,7 +14,10 @@ from mule_sop.detection.behaviour import (
     top_reasons,
     train,
 )
-from mule_sop.detection.reasons import plain_reason, reason_text
+from mule_sop.detection.params import load_detection_params
+from mule_sop.detection.reasons import METRICS, SINGLE, plain_reason, reason_text
+
+CONFIG = Path(__file__).resolve().parents[2] / "configs/detection.yaml"
 
 S = BehaviourSettings(
     n_estimators=50, learning_rate=0.1, num_leaves=7, min_child_samples=5,
@@ -55,7 +60,9 @@ def test_reason_sentences() -> None:
     assert reason_text("pass_through_ratio_7d", 0.97) == (
         "97% of the money received was sent on in the first 7 days after opening"
     )
-    assert "new" in reason_text("sender_new_partners_7d", 5.0)  # aml-pipeline wording
+    assert reason_text("sender_in_out_ratio", 0.8) == (
+        "The account has 0.80 payers for every account it pays"
+    )
     assert plain_reason("hub_payers", 12, 1.234) == (
         "12 different accounts paid in over the last few days (raises the score by 1.2)."
     )
@@ -67,3 +74,20 @@ def test_top_reasons_keep_only_raising_features() -> None:
     got = top_reasons(shap, values, 3)
     assert [p for p, _ in got] == [1.5, 0.3]
     assert got[1][1].startswith("The account is 12 days old")
+
+
+def test_every_model_feature_has_account_wording() -> None:
+    """No transaction phrasing (sender/receiver) and no raw-name fallback for any feature."""
+    p = load_detection_params(CONFIG)
+    windows = [
+        f"{m}_{d}d{suffix}"
+        for m in METRICS
+        for d, suffix in [(d, "") for d in p.windows.open_date_days]
+        + [(d, "_asof") for d in p.windows.asof_days]
+    ]
+    names = [*windows, *SINGLE, "is_hub", *p.reused.sender_columns, *p.reused.receiver_columns]
+    for name in names:
+        text = reason_text(name, 3.0)
+        assert "sender's" not in text and "receiver's" not in text, name
+        assert not text.startswith(name.replace("_", " ").capitalize()), name  # no fallback
+        assert not text.lower().startswith(("the sender", "the receiver")), name
