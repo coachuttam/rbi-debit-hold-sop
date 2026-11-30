@@ -5,6 +5,8 @@ import pandas as pd
 import pytest
 
 from mule_sop.detection.gnn_eval import (
+    add_arms,
+    bootstrap_gain,
     choose_weight,
     diagnose,
     gnn_z,
@@ -13,7 +15,7 @@ from mule_sop.detection.gnn_eval import (
     score_with,
     separation,
 )
-from mule_sop.detection.params import GnnFusionSettings
+from mule_sop.detection.params import GnnFusionSettings, PoweredSettings
 
 D1, D2 = pd.Timestamp("2022-09-10"), pd.Timestamp("2022-09-11")
 S = GnnFusionSettings(
@@ -23,6 +25,14 @@ S = GnnFusionSettings(
     test_seeds=[2],
     weight_grid=[0, 1, 2],
     tune_budget=0.5,
+    powered=PoweredSettings(
+        test_seeds_from=2,
+        test_seeds_to=2,
+        weight=0.25,
+        claim_budget=0.5,
+        bootstrap_draws=10,
+        bootstrap_seed=0,
+    ),
 )
 
 
@@ -109,3 +119,35 @@ def test_diagnose_counts_complementary_top_mules() -> None:
     assert out["top"]["mules with GNN training labels"]["gnn_top"] == 1
     assert out["top"]["mules without"]["behaviour_top"] == 1
     assert -1.0 <= out["spearman"]["all rows"] <= 1.0
+
+
+def test_add_arms_neutral_when_gnn_missing_and_rank_average_in_unit_range() -> None:
+    rows = pd.DataFrame(
+        {
+            "account_id": ["a", "b", "c"],
+            "score_date": [D1] * 3,
+            "fused_score": [0.5, 0.5, 0.5],
+            "behaviour_score": [1.0, 2.0, 3.0],
+        }
+    )
+    gnn = pd.DataFrame({"account_id": ["a", "b"], "score_date": [D1, D1], "gnn_score": [0.9, 0.1]})
+    out = add_arms(rows, gnn, "gnn_score", 0.25)
+    assert out.loc[2, "score_a"] == pytest.approx(0.0)  # c: no GNN -> z = 0, logit(0.5) = 0
+    assert out.loc[0, "score_a"] > 0 > out.loc[1, "score_a"]
+    assert out.loc[2, "score_b"] == pytest.approx((1.0 + 0.5) / 2)  # top behaviour, neutral GNN
+    assert out["score_b"].between(0, 1).all()
+
+
+def test_bootstrap_gain_clusters_accounts_and_brackets_the_point_estimate() -> None:
+    units = pd.DataFrame(
+        {
+            "account_id": [f"m{i}" for i in range(40)] + ["m0"],  # m0 appears in two seeds
+            "behaviour": [False] * 41,
+            "a_fused_gnn": [i % 4 == 0 for i in range(40)] + [True],
+        }
+    )
+    gain, lo, hi = bootstrap_gain(units, "a_fused_gnn", 2000, 0)
+    assert gain == pytest.approx(11 / 41)
+    assert 0 < lo < gain < hi
+    flat = units.assign(a_fused_gnn=False)
+    assert bootstrap_gain(flat, "a_fused_gnn", 500, 0) == (0.0, 0.0, 0.0)

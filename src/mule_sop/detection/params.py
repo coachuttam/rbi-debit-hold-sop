@@ -58,6 +58,21 @@ class TrackSettings(BaseModel):
     ibm: IbmTrack
 
 
+class PoweredSettings(BaseModel):
+    """Pre-registered powered GNN evaluation (ADR-044)."""
+
+    test_seeds_from: int
+    test_seeds_to: int
+    weight: float
+    claim_budget: float = Field(gt=0, lt=1)
+    bootstrap_draws: int = Field(gt=0)
+    bootstrap_seed: int
+
+    @property
+    def test_seeds(self) -> list[int]:
+        return list(range(self.test_seeds_from, self.test_seeds_to + 1))
+
+
 class GnnFusionSettings(BaseModel):
     """GNN added to IBM-track fusion with one weight tuned on separate seeds (ADR-044)."""
 
@@ -67,6 +82,7 @@ class GnnFusionSettings(BaseModel):
     test_seeds: list[int]
     weight_grid: list[float]
     tune_budget: float = Field(gt=0, lt=1)
+    powered: PoweredSettings
 
 
 class DetectionParams(BaseModel):

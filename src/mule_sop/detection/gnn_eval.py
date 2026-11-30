@@ -1,6 +1,7 @@
 """GNN in IBM-track fusion (Step 8a, ADR-044): `python -m mule_sop.detection.gnn_eval`.
 
 `--diagnostic`: separation, complementarity and memorisation checks (report only).
+`--powered`: the pre-registered powered evaluation (seeds 44-66, w fixed, bootstrap CI).
 
 The GNN account scores come from Project 4's PNA source model on HI-Small's held-out test
 period only, each score date with an as-of graph (no trained-on payment, no look-ahead).
@@ -30,7 +31,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 
 from mule_sop.config import Settings
 from mule_sop.detection.evaluate import evaluate, flag
-from mule_sop.detection.params import GnnFusionSettings, load_detection_params
+from mule_sop.detection.params import GnnFusionSettings, PoweredSettings, load_detection_params
 from mule_sop.detection.run import prepare_seed
 from mule_sop.schemas import Label
 
@@ -369,5 +370,178 @@ def diagnostic_main() -> None:
     print((folder / "gnn_diagnostic.md").read_text())
 
 
+# --- Powered evaluation (pre-registered in ADR-044, plan ad8a3fa) --------------------------
+
+ARMS = {  # arm -> score column; "fused_no_gnn" is context only (no claim)
+    "behaviour": "behaviour_score",
+    "a_fused_gnn": "score_a",
+    "b_rank_average": "score_b",
+    "fused_no_gnn": "fused_score",
+}
+CLAIMS = ("a_fused_gnn", "b_rank_average")
+
+
+def add_arms(rows: pd.DataFrame, gnn: pd.DataFrame, column: str, weight: float) -> pd.DataFrame:
+    """Scores of every arm; a missing GNN score is neutral (z = 0, percentile 0.5)."""
+    z, _ = gnn_z(rows, gnn, column)
+    keyed = gnn.set_index(["account_id", "score_date"])[column]
+    raw = pd.Series(
+        keyed.reindex(pd.MultiIndex.from_frame(rows[["account_id", "score_date"]])).to_numpy(),
+        index=rows.index,
+        dtype=float,
+    )
+    by_date = rows["score_date"]
+    gnn_pct = raw.groupby(by_date).rank(pct=True).fillna(0.5)
+    beh_pct = rows["behaviour_score"].groupby(by_date).rank(pct=True)
+    return rows.assign(
+        score_a=logit(rows["fused_score"].to_numpy()) + weight * z,
+        score_b=((beh_pct + gnn_pct) / 2).to_numpy(),
+    )
+
+
+def mule_flags(rows: pd.DataFrame, budget: float) -> pd.DataFrame:
+    """One row per mule account: flagged (any score date) under each arm at `budget`."""
+    mules = sorted(_mules(rows))
+    out = pd.DataFrame(index=pd.Index(mules, name="account_id"))
+    for arm, col in ARMS.items():
+        out[arm] = out.index.isin(list(top_mules(rows, col, budget)))
+    return out.reset_index()
+
+
+def bootstrap_gain(
+    units: pd.DataFrame, arm: str, draws: int, seed: int
+) -> tuple[float, float, float]:
+    """Pooled recall gain of `arm` over behaviour, and its 95% percentile CI.
+
+    `units`: one row per (seed, mule). Mule accounts are resampled with replacement,
+    clustered by account id (all of a drawn account's units come along).
+    """
+    diff = units[arm].astype(float) - units["behaviour"].astype(float)
+    per = pd.DataFrame({"n": 1.0, "d": diff}).groupby(units["account_id"]).sum()
+    n = per["n"].to_numpy(dtype=float)
+    d = per["d"].to_numpy(dtype=float)
+    rng = np.random.default_rng(seed)
+    counts = rng.multinomial(len(per), np.full(len(per), 1 / len(per)), size=draws).astype(float)
+    gains = np.asarray(counts @ d) / np.asarray(counts @ n)
+    lo, hi = np.percentile(gains, [2.5, 97.5])
+    return float(d.sum()) / float(n.sum()), float(lo), float(hi)
+
+
+def powered_report(result: dict[str, Any], p: PoweredSettings, budgets: list[float]) -> str:
+    seeds = [str(x) for x in p.test_seeds]
+    per = result["per_seed"]
+    mules = [per[sd]["mules"] for sd in seeds]
+    lines = [
+        "# Powered GNN evaluation, IBM track (ADR-044, pre-registered plan ad8a3fa)",
+        "",
+        f"Held-out test seeds {p.test_seeds_from}-{p.test_seeds_to} ({len(seeds)} seeds; tuning "
+        f"seeds 42-43 only chose w = {p.weight:g}). "
+        f"Rows: test rows on {', '.join(result['dates'])}, "
+        f"mules subsampled to 0.2% of active rows; mules per seed {_mean_sd(mules)} "
+        f"({result['units']} (seed, mule) units, {result['accounts']} distinct mule accounts).",
+        "",
+        "Arms: behaviour (baseline); (a) logit(fused) + w·z(logit GNN max); (b) mean of "
+        "behaviour and GNN percentile ranks per date; fused without GNN = context only.",
+        "",
+        "## Recall, mean ± sd over seeds",
+        "",
+        "| Budget | " + " | ".join(ARMS) + " |",
+        "| --- |" + " --- |" * len(ARMS),
+    ]
+    for b in budgets:
+        cells = [_mean_sd([per[sd][arm][str(b)]["recall"] for sd in seeds]) for arm in ARMS]
+        lines.append(f"| {b:.1%} | " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        "## Precision, mean ± sd over seeds (context: normal accounts overlap across seeds,",
+        "so the false-positive side is correlated, not independent evidence)",
+        "",
+        "| Budget | " + " | ".join(ARMS) + " |",
+        "| --- |" + " --- |" * len(ARMS),
+    ]
+    for b in budgets:
+        cells = [_mean_sd([per[sd][arm][str(b)]["precision"] for sd in seeds]) for arm in ARMS]
+        lines.append(f"| {b:.1%} | " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        f"## Pre-registered claim: pooled recall gain at {p.claim_budget:.1%} over behaviour",
+        "",
+        f"Bootstrap: {p.bootstrap_draws:,} draws of mule accounts (clustered by account), "
+        f"seed {p.bootstrap_seed}; 95% percentile interval. Two comparisons, judged separately, "
+        "no multiplicity correction.",
+        "",
+        "| Arm | Pooled recall | Gain | 95% CI | Claim |",
+        "| --- | --- | --- | --- | --- |",
+        f"| behaviour | {result['pooled']['behaviour']:.3f} | - | - | baseline |",
+    ]
+    for arm in CLAIMS:
+        g = result["gain"][arm]
+        claim = "gain" if g["lo"] > 0 else ("loss" if g["hi"] < 0 else "no claim (CI includes 0)")
+        lines.append(
+            f"| {arm} | {result['pooled'][arm]:.3f} | {g['gain']:+.3f} | "
+            f"[{g['lo']:+.3f}, {g['hi']:+.3f}] | {claim} |"
+        )
+    ctx = result["pooled"]["fused_no_gnn"]
+    lines += ["", f"Context (no claim): fused without GNN, pooled recall {ctx:.3f}."]
+    return "\n".join(lines) + "\n"
+
+
+def powered_main() -> None:
+    settings = Settings()
+    det = load_detection_params()
+    s, p = det.gnn_fusion, det.gnn_fusion.powered
+    gnn = pd.read_parquet(Path(settings.output_dir) / s.scores_file)
+    dates = sorted(gnn["score_date"].unique())
+    budgets = det.evaluation.budgets
+    per_seed: dict[str, Any] = {}
+    units = []
+    for seed in p.test_seeds:
+        r = prepare_seed(settings, seed, "ibm")
+        rows = r.evaluated[r.evaluated["score_date"].isin(dates)].reset_index(drop=True)
+        rows = add_arms(rows, gnn, s.column, p.weight)
+        per_seed[str(seed)] = {"mules": float(len(_mules(rows)))} | {
+            arm: {
+                str(b): {
+                    k: v
+                    for k, v in evaluate(rows, col, b, r.first_credit).items()
+                    if k in (*METRICS, "flagged_accounts")
+                }  # fmt: skip
+                for b in budgets
+            }
+            for arm, col in ARMS.items()
+        }
+        units.append(mule_flags(rows, p.claim_budget).assign(seed=seed))
+        print(f"seed {seed}: {len(rows)} rows, {len(_mules(rows))} mules", flush=True)
+    all_units = pd.concat(units, ignore_index=True)
+    result = {
+        "dates": [pd.Timestamp(d).strftime("%Y-%m-%d") for d in dates],
+        "units": len(all_units),
+        "accounts": int(all_units["account_id"].nunique()),
+        "pooled": {arm: float(all_units[arm].mean()) for arm in ARMS},
+        "gain": {
+            arm: dict(
+                zip(
+                    ("gain", "lo", "hi"),
+                    bootstrap_gain(all_units, arm, p.bootstrap_draws, p.bootstrap_seed),
+                    strict=True,
+                )
+            )  # fmt: skip
+            for arm in CLAIMS
+        },
+        "per_seed": per_seed,
+    }
+    folder = Path(settings.output_dir) / "detection"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "gnn_powered.json").write_text(json.dumps(result, indent=1, default=str))
+    all_units.to_csv(folder / "gnn_powered_units.csv", index=False)
+    (folder / "gnn_powered.md").write_text(powered_report(result, p, budgets))
+    print((folder / "gnn_powered.md").read_text())
+
+
 if __name__ == "__main__":
-    diagnostic_main() if "--diagnostic" in sys.argv else main()
+    if "--powered" in sys.argv:
+        powered_main()
+    elif "--diagnostic" in sys.argv:
+        diagnostic_main()
+    else:
+        main()

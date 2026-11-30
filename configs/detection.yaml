@@ -94,3 +94,10 @@ gnn_fusion:                      # Step 8a (ADR-044): GNN in IBM-track fusion on
   test_seeds: [44, 45, 46]       # ... report here (never used for tuning)
   weight_grid: [0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3]   # with = logit(fused) + w * z(logit(gnn)); 0 = without
   tune_budget: 0.005             # objective: mean recall at this budget on tuning seeds; ties -> smaller w
+  powered:                       # pre-registered powered evaluation (ADR-044, plan ad8a3fa)
+    test_seeds_from: 44          # held-out seeds 44..66
+    test_seeds_to: 66
+    weight: 0.25                 # fixed, chosen on tuning seeds 42-43
+    claim_budget: 0.005          # bootstrap CI of the pooled recall gain at this budget
+    bootstrap_draws: 10000
+    bootstrap_seed: 0
