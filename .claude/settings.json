@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(~/aml-pipeline/**)",
+      "Edit(~/aml-gnn-transfer/**)",
+      "Bash(rm *aml-pipeline*)",
+      "Bash(rm *aml-gnn-transfer*)",
+      "Bash(mv *aml-pipeline*)",
+      "Bash(mv *aml-gnn-transfer*)",
+      "Bash(git -C *aml-pipeline* commit*)",
+      "Bash(git -C *aml-pipeline* push*)",
+      "Bash(git -C *aml-pipeline* checkout*)",
+      "Bash(git -C *aml-pipeline* reset*)",
+      "Bash(git -C *aml-gnn-transfer* commit*)",
+      "Bash(git -C *aml-gnn-transfer* push*)",
+      "Bash(git -C *aml-gnn-transfer* checkout*)",
+      "Bash(git -C *aml-gnn-transfer* reset*)",
+      "Bash(cd *aml-pipeline*)",
+      "Bash(cd *aml-gnn-transfer*)"
+    ]
+  }
+}
