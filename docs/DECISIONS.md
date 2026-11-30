@@ -447,6 +447,18 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Claim rule:** a 95% percentile bootstrap interval for the pooled recall gain at 0.5%, (a) − baseline and (b) − baseline. Mule accounts are resampled with replacement (10,000 draws, bootstrap seed 0), clustered by account id, so a mule appearing in several seeds is drawn with all its (seed, mule) units. Flags on non-mules are held fixed. A gain is claimed for (a) or (b) only if its interval excludes 0. The two comparisons are judged separately, with no multiplicity correction, and this is stated with the results.
 - **False-positive side:** precision and flagged normal accounts are reported as context only. Normal accounts overlap across seeds (about 16% shared between seed sets earlier), so the false-positive side is correlated across seeds and is not independent evidence.
 
+**Powered evaluation: results** (1 Dec 2026, `python -m mule_sop.detection.gnn_eval --powered` at bfe5cae, plan ad8a3fa unchanged; `outputs/detection/gnn_powered.md`; awaiting owner review):
+- **Size:** 23 held-out seeds (44-66), 12.1 ± 1.4 mules per seed, 278 (seed, mule) units, 234 distinct mule accounts.
+- **Recall at 0.5%, mean ± sd over seeds:** behaviour 0.143 ± 0.099; (a) 0.226 ± 0.130; (b) 0.243 ± 0.117; fused without GNN (context) 0.226 ± 0.133.
+- **Recall at 0.1%:** behaviour 0.027; (a) 0.055; (b) 0.070; context 0.045.
+- **Recall at 1%:** behaviour 0.221; (a) 0.379; (b) 0.345; context 0.337.
+- **Pre-registered claim** (pooled recall gain at 0.5% over behaviour, 95% clustered bootstrap, 10,000 draws):
+  - (a) +0.079 [+0.025, +0.135]: **gain**.
+  - (b) +0.101 [+0.058, +0.144]: **gain**.
+  - The two comparisons are judged separately, with no multiplicity correction.
+- **Attribution (context, not a claim):** fused *without* GNN has the same pooled recall as (a) (0.223 vs 0.223). So (a)'s gain over behaviour comes from fusion, not from the GNN, and w = 0.25 adds nothing measurable on top of fusion. (b) contains only behaviour and GNN, so its gain over behaviour is attributable to adding the GNN. (b) was not compared with fused without GNN (0.245 vs 0.223), so no claim is made there.
+- **Precision (context only):** normal accounts overlap across seeds, so precision is correlated across seeds and is not independent evidence. At 0.5%: behaviour 0.042, (a) 0.070, (b) 0.070, context 0.071.
+
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
