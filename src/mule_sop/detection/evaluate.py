@@ -7,7 +7,10 @@ Each test score date flags the top `budget` share of that day's active accounts
   variant (`fast`, held-out `slow_drain`, `ibm`);
 - median days from open to first flag (and from first credit to first flag), mules;
 - false-positive rate: share flagged at least once, for genuine look-alikes (also by
-  occupation and by new/old account) and for normal accounts, separately.
+  occupation and by new/old account) and for normal accounts, separately;
+- precision (flagged mule accounts / flagged accounts), flags per day, and absolute
+  flagged/total account counts per group, plus how many mules are active per day
+  against the number of flags (ADR-026).
 """
 
 from __future__ import annotations
@@ -17,6 +20,32 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from mule_sop.schemas import Label
+
+GROUPS = [
+    "synthetic_fast",
+    "synthetic_slow_drain",
+    "ibm_mule",
+    "lookalike",
+    "normal_synthetic",
+    "normal_ibm",
+]
+
+
+def account_group(accounts: pd.DataFrame) -> pd.Series:
+    """Reporting group per account; simulated accounts have no "bank/" prefix."""
+    synthetic = ~accounts.index.to_series().str.contains("/", regex=False)
+    label, variant = accounts["label"], accounts["variant"].fillna("")
+    group = np.select(
+        [
+            (label == Label.MULE.value) & (variant == "ibm"),
+            label == Label.MULE.value,
+            label == Label.GENUINE_LOOKALIKE.value,
+            synthetic,
+        ],
+        ["ibm_mule", "synthetic_" + variant, "lookalike", "normal_synthetic"],
+        default="normal_ibm",
+    )
+    return pd.Series(group, index=accounts.index)
 
 
 class RuleSettings(BaseModel):
@@ -29,6 +58,7 @@ class RuleSettings(BaseModel):
 class EvaluationSettings(BaseModel):
     budgets: list[float] = Field(min_length=1)
     default_budget: float = Field(gt=0, lt=1)
+    seeds: list[int] = Field(min_length=1)
 
 
 def rules_score(panel: pd.DataFrame, s: RuleSettings) -> np.ndarray:
@@ -65,7 +95,8 @@ def evaluate(
 ) -> dict[str, float]:
     """Account-level metrics on the test panel for one score column and budget."""
     accounts = _accounts(panel)
-    flagged = flag(panel, score, budget).groupby("account_id")["score_date"].min()
+    flags = flag(panel, score, budget)
+    flagged = flags.groupby("account_id")["score_date"].min()
     accounts["flag_date"] = flagged.reindex(accounts.index)
     accounts["flagged"] = accounts["flag_date"].notna()
     out: dict[str, float] = {}
@@ -91,4 +122,24 @@ def evaluate(
     age = days_open.groupby(panel["account_id"]).min().reindex(look.index)
     for name, part in (("new", look[age <= 30]), ("old", look[age > 30])):
         out[f"fp_lookalike_{name}"] = float(part["flagged"].mean()) if len(part) else np.nan
+    for variant, rows in mules.groupby("variant"):
+        hit_v = rows[rows["flagged"]]
+        days = (hit_v["flag_date"] - first_credit.reindex(hit_v.index)).dt.total_seconds() / 86_400
+        out[f"median_days_first_credit_to_flag_{variant}"] = (
+            float(days.median()) if len(hit_v) else np.nan
+        )
+    kinds = account_group(accounts)
+    for kind in GROUPS:
+        in_group = accounts[kinds == kind]
+        out[f"flagged_{kind}"] = float(in_group["flagged"].sum())
+        out[f"accounts_{kind}"] = float(len(in_group))
+    n_flagged = int(accounts["flagged"].sum())
+    out["flagged_accounts"] = float(n_flagged)
+    out["precision"] = float(mules["flagged"].sum() / n_flagged) if n_flagged else np.nan
+    days_tested = panel["score_date"].nunique()
+    out["flags_per_day"] = float(len(flags) / days_tested)
+    out["active_per_day"] = float(len(panel) / days_tested)
+    mule_rows = panel["label"] == Label.MULE.value
+    out["active_mules_per_day"] = float(mule_rows.sum() / days_tested)
+    out["mule_share_of_active"] = float(mule_rows.mean())
     return out

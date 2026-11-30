@@ -41,6 +41,10 @@ def test_metrics() -> None:
     assert m["median_days_open_to_flag"] == 7.5  # 7 and 8 days
     assert m["median_days_first_credit_to_flag"] == 2.0
     assert m["fp_rate_lookalike"] == 0.0 and m["fp_rate_normal"] == 0.0
+    assert m["flagged_accounts"] == 2 and m["precision"] == 1.0 and m["flags_per_day"] == 1.0
+    assert m["flagged_synthetic_fast"] == 1 and m["accounts_synthetic_fast"] == 2
+    assert m["flagged_synthetic_slow_drain"] == 1 and m["accounts_normal_synthetic"] == 100
+    assert m["active_mules_per_day"] == 1.5  # M1 on day 1; M2, M3 on day 2
     m = evaluate(panel(), "s", 0.01, first_credit)  # 2 flags on day 1 (102 active)
     assert m["fp_rate_lookalike"] == 0.5 and m["fp_lookalike_student"] == 1.0
     assert m["fp_lookalike_salaried"] == 0.0 and m["fp_lookalike_new"] == 1.0

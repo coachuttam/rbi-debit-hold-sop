@@ -154,9 +154,12 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 ## ADR-025: Account wording for every model feature (30 Nov 2026)
 **Decision:** `detection/reasons.py` has account wording for all features, including the reused aml-pipeline ones, which are read at the account's latest payment or credit. For example, "The account has 0.80 payers for every account it pays" replaces "The sender's ratio of incoming to outgoing partners is 0.80". aml-pipeline's transaction wording is no longer used. A test checks every configured feature for transaction phrasing and for the raw-name fallback.
 
+## ADR-026: Precision, flag counts and a headline metric; mean ± sd over seeds (30 Nov 2026)
+**Decision:** evaluation adds precision (flagged mule accounts / flagged accounts), flags per day, active accounts and active mules per day, and absolute flagged/total counts per group: synthetic fast, synthetic slow_drain, IBM mules, look-alikes, synthetic normal and IBM normal. `report.md` leads with **median days from first credit to flag**, then recall and precision. `python -m mule_sop.detection.run` repeats everything for each seed in `evaluation.seeds` (sample, simulator and split all redrawn) and reports mean ± sd. A run over 200k rows fails.
+**Finding (seed 42, before scaling):** a test day had about 203 active mule accounts against 27 flags (0.5% of 5,354 active). Mules were 3.8% of active accounts, so a good ranking spends the whole budget on mules. Zero normal false positives and 100% precision mostly reflect that unrealistic prevalence, not a clean model; the report states this next to the numbers.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
-- Seed repeats / confidence intervals for ADR-024.
 - GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).

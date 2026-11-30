@@ -15,10 +15,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from mule_sop.config import Settings
+from mule_sop.config import LOCAL_ROW_LIMIT, Settings
 from mule_sop.detection import behaviour
 from mule_sop.detection.dataset import assign_split, build_panel, feature_columns, score_dates
-from mule_sop.detection.evaluate import evaluate, rules_score
+from mule_sop.detection.evaluate import GROUPS, evaluate, rules_score
 from mule_sop.detection.fusion import fit_fusion, fuse, fused_reasons, pushes, risk_score
 from mule_sop.detection.params import DetectionParams, load_detection_params
 from mule_sop.simulator.ibm import load_ibm_sample
@@ -74,48 +74,129 @@ def examples(
     return out
 
 
-def report(
-    results: dict[str, Any],
-    det: DetectionParams,
-    counts: dict[str, Any],
-    shown: list[dict[str, Any]],
-) -> str:
-    """Markdown report: default-budget table, recall across budgets, examples."""
-    default = det.evaluation.default_budget
-    lines = ["# Detection evaluation (laptop sample, synthetic data)", ""]
-    lines += [f"- {k}: {v}" for k, v in counts.items()] + [""]
-    keys = sorted({k for r in results.values() for k in r[default]})
-    lines += [f"## All metrics at {default:.1%} of active accounts per day", ""]
-    lines += ["| metric | " + " | ".join(METHODS) + " |", "|---" * (len(METHODS) + 1) + "|"]
-    for k in keys:
-        cells = [f"{results[m][default].get(k, np.nan):.3g}" for m in METHODS]
-        lines.append(f"| {k} | " + " | ".join(cells) + " |")
-    lines += ["", "## Recall and false-positive rates by budget", ""]
-    head = [f"{m} @{b:.1%}" for m in METHODS for b in det.evaluation.budgets]
-    lines += ["| metric | " + " | ".join(head) + " |", "|---" * (len(head) + 1) + "|"]
-    for k in ("recall", "recall_fast", "recall_slow_drain", "recall_ibm",
-              "fp_rate_lookalike", "fp_rate_normal"):  # fmt: skip
-        cells = [
-            f"{results[m][b].get(k, np.nan):.3g}" for m in METHODS for b in det.evaluation.budgets
+def _cell(values: list[float], pct: bool = False) -> str:
+    """Mean ± sd over seeds ("-" when undefined)."""
+    v = np.array([x for x in values if x == x], dtype=float)
+    if not len(v):
+        return "-"
+    scale, unit = (100.0, "%") if pct else (1.0, "")
+
+    def num(x: float) -> str:
+        return f"{x:,.0f}" if abs(x) >= 1000 else f"{x:.3g}"
+
+    if len(v) == 1:
+        return f"{num(v[0] * scale)}{unit}"
+    return f"{num(v.mean() * scale)} ± {num(v.std(ddof=1) * scale)}{unit}"
+
+
+def _table(
+    runs: list[dict[str, Any]], rows: list[tuple[str, str, bool]], cols: list[tuple[str, float]]
+) -> list[str]:
+    """Markdown table: one row per (label, metric, pct), one column per (method, budget)."""
+    head = [m if len({b for _, b in cols}) == 1 else f"{m} @{b:.1%}" for m, b in cols]
+    lines = ["| | " + " | ".join(head) + " |", "|---" * (len(cols) + 1) + "|"]
+    for label, key, pct in rows:
+        cells = [_cell([r["results"][m][b].get(key, np.nan) for r in runs], pct) for m, b in cols]
+        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def report(runs: list[dict[str, Any]], det: DetectionParams) -> str:
+    """Markdown report over seeds: headline first, then counts, budgets, fairness, examples."""
+    b0, budgets = det.evaluation.default_budget, det.evaluation.budgets
+    at_b0 = [(m, b0) for m in METHODS]
+    seeds = [r["seed"] for r in runs]
+    lines = [
+        "# Detection evaluation (laptop sample, synthetic data)",
+        "",
+        f"Seeds {seeds}; cells are mean ± sd over seeds. Test split only "
+        "(later dates, test groups).",
+        "",
+        f"## Headline: median days from first credit to flag ({b0:.1%} of active accounts/day)",
+        "",
+    ]
+    lines += _table(
+        runs,
+        [
+            ("all mules flagged", "median_days_first_credit_to_flag", False),
+            ("fast", "median_days_first_credit_to_flag_fast", False),
+            ("slow_drain (held out)", "median_days_first_credit_to_flag_slow_drain", False),
+            ("IBM laundering", "median_days_first_credit_to_flag_ibm", False),
+            ("recall (all mules)", "recall", True),
+            ("precision (flagged accounts that are mules)", "precision", True),
+        ],
+        at_b0,
+    )
+    lines += ["", f"## Flags and absolute counts ({b0:.1%})", ""]
+    sizes = {g: _cell([r["results"]["fused"][b0][f"accounts_{g}"] for r in runs]) for g in GROUPS}
+    lines += _table(
+        runs,
+        [
+            ("flags per day", "flags_per_day", False),
+            ("active accounts per day", "active_per_day", False),
+            ("active mule accounts per day", "active_mules_per_day", False),
+            ("mule share of active accounts", "mule_share_of_active", True),
+            ("flagged accounts (distinct)", "flagged_accounts", False),
         ]
-        lines.append(f"| {k} | " + " | ".join(cells) + " |")
-    lines += ["", "## Example fused scores and reasons", ""]
-    for e in shown:
+        + [(f"flagged {g} (of {sizes[g]})", f"flagged_{g}", False) for g in GROUPS],
+        at_b0,
+    )
+    r0 = runs[0]["results"]["fused"][b0]
+    lines += [
+        "",
+        f"Why normal false positives can be near zero: a test day has about "
+        f"{r0['active_mules_per_day']:.0f} active mule accounts but only "
+        f"{r0['flags_per_day']:.0f} flags ({b0:.1%} of {r0['active_per_day']:.0f} active), so a "
+        f"good ranking spends the whole budget on mules. Mules are "
+        f"{r0['mule_share_of_active']:.1%} of active accounts here, far above any real bank; "
+        "precision at this budget mostly reflects that prevalence (seed "
+        f"{seeds[0]}).",
+        "",
+        "## By budget",
+        "",
+    ]
+    lines += _table(
+        runs,
+        [
+            ("recall, all mules", "recall", True),
+            ("recall, fast", "recall_fast", True),
+            ("recall, slow_drain (held out)", "recall_slow_drain", True),
+            ("recall, IBM laundering", "recall_ibm", True),
+            ("precision", "precision", True),
+            ("FP rate, look-alikes", "fp_rate_lookalike", True),
+            ("FP rate, normal", "fp_rate_normal", True),
+        ],
+        [(m, b) for m in METHODS for b in budgets],
+    )
+    occupations = sorted(
+        {k[len("fp_lookalike_") :] for r in runs for k in r["results"]["fused"][b0]
+         if k.startswith("fp_lookalike_")}
+    )  # fmt: skip
+    lines += ["", f"## Look-alike false-positive rate by occupation and age ({b0:.1%})", ""]
+    lines += _table(runs, [(o, f"fp_lookalike_{o}", True) for o in occupations], at_b0)
+    lines += ["", f"## Example fused scores and reasons (seed {seeds[0]})", ""]
+    for e in runs[0]["examples"]:
         lines.append(
             f"- **{e['label']}** ({e['variant'] or e['occupation']}), score {e['score']:.2f}:"
         )
         lines += [f"  - {r}" for r in e["reasons"]] or ["  - (no raising reason)"]
+    lines += ["", "## Run details per seed", ""]
+    lines += [
+        f"- seed {r['seed']}: " + "; ".join(f"{k} {v}" for k, v in r["counts"].items())
+        for r in runs
+    ]
     return "\n".join(lines) + "\n"
 
 
-def main() -> None:
-    """Run the whole evaluation on the local sample and write the report."""
+def run_seed(settings: Settings, seed: int) -> dict[str, Any]:
+    """Sample, simulate, build the panel, fit and evaluate with one seed everywhere."""
     t0 = time.time()
-    settings = Settings()
-    sim_params = load_params(settings.simulator_file)
-    det = load_detection_params()
-    base = load_ibm_sample(settings, sim_params.base.sample, sim_params.seed)
+    sim_params = load_params(settings.simulator_file).model_copy(update={"seed": seed})
+    det = load_detection_params().model_copy(update={"seed": seed})
+    base = load_ibm_sample(settings, sim_params.base.sample, seed)
     sim = simulate(base, sim_params)
+    if len(sim.transactions) > LOCAL_ROW_LIMIT:
+        raise ValueError(f"{len(sim.transactions)} rows exceed the laptop limit {LOCAL_ROW_LIMIT}")
     start = pd.Timestamp(base["ts"].min()).normalize()
     dates = score_dates(start, data_span_days(base, start))
     panel = build_panel(sim.transactions, sim.accounts, sim.labels, dates, det)
@@ -127,28 +208,40 @@ def main() -> None:
         for m, col in METHODS.items()
     }
     train = panel[panel["split"] == "train"]
-    mules_train = train.loc[train["is_mule"] == 1, "account_id"].nunique()
     coef = extras["fusion"].named_steps["lr"].coef_[0]
     counts = {
-        "score dates": f"{dates[0].date()} to {dates[-1].date()}",
-        "train score dates": det.split.train_days,
-        "panel rows": len(panel),
-        "train rows / mule accounts": f"{len(train)} / {mules_train}",
-        "test rows / accounts": f"{len(test)} / {test['account_id'].nunique()}",
-        "active accounts per test day (median)": int(test.groupby("score_date").size().median()),
+        "rows": len(sim.transactions),
+        "IBM rows": len(base),
+        "train rows": len(train),
+        "train mule accounts": train.loc[train["is_mule"] == 1, "account_id"].nunique(),
+        "test rows": len(test),
         "features": len(extras["cols"]),
-        "fusion coefficients (standardised)": dict(
-            zip(det.fusion.enabled(), np.round(coef, 2).tolist(), strict=True)
-        ),
-        "runtime seconds": round(time.time() - t0),
+        "fusion coef": dict(zip(det.fusion.enabled(), np.round(coef, 2).tolist(), strict=True)),
+        "seconds": round(time.time() - t0),
     }
+    return {
+        "seed": seed,
+        "results": results,
+        "counts": counts,
+        "examples": examples(test, extras, det),
+    }
+
+
+def main() -> None:
+    """Run every seed in `evaluation.seeds` and write the report and per-seed metrics."""
+    settings = Settings()
+    det = load_detection_params()
+    runs = [run_seed(settings, seed) for seed in det.evaluation.seeds]
     folder = Path(settings.output_dir) / "detection"
     folder.mkdir(parents=True, exist_ok=True)
-    shown = examples(test, extras, det)
-    (folder / "report.md").write_text(report(results, det, counts, shown))
-    (folder / "metrics.json").write_text(
-        json.dumps({m: {str(b): r for b, r in v.items()} for m, v in results.items()}, indent=1)
-    )
+    (folder / "report.md").write_text(report(runs, det))
+    metrics = {
+        str(r["seed"]): {
+            m: {str(b): v for b, v in by_b.items()} for m, by_b in r["results"].items()
+        }
+        for r in runs
+    }
+    (folder / "metrics.json").write_text(json.dumps(metrics, indent=1))
     print((folder / "report.md").read_text())
 
 

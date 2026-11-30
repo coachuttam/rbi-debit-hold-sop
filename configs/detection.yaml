@@ -68,3 +68,4 @@ rules:                           # rules-only baseline: count of rule hits (ADR-
 evaluation:                      # daily alert budget = share of active accounts (ADR-024)
   budgets: [0.001, 0.005, 0.01]
   default_budget: 0.005
+  seeds: [42, 43, 44, 45, 46]    # each seed redraws the IBM sample, the simulator and the split (ADR-026)
