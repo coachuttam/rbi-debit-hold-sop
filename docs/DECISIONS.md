@@ -252,8 +252,30 @@ At 1%: fast 0.94, slow_drain 0.65 (fused 0.70), look-alike FP 0. Runtime 29 s, p
 
 Nothing is placed automatically (ADR-003).
 
+## ADR-038: Tracing evaluation and first results (30 Nov 2026)
+**Decision:** `python -m mule_sop.tracing.run` (simulated track; seeds 42–46) traces every police request (about 138 per seed) at its receipt time with each rule and the naive baseline. It scores against the taint truth:
+- capture = tainted held ÷ that complaint's tainted money still in the system;
+- innocent ₹ held = hold beyond the account's true taint from **all** complaints;
+- innocent accounts held, how many were flagged for review, and accounts held.
+
+Output is `outputs/tracing/report.md`. 159 s and 347 MB in all.
+**Results (mean ± sd, sums over requests; proportional / fifo / lifo / LIBR / naive baseline):**
+- capture 64.5 / 65.6 / 63.6 / 60.5 / 100%;
+- innocent ₹ held ₹0 / ₹0 / ₹0 / ₹0.2L / ₹7.4L ± 5.2L;
+- innocent accounts held 0 / 0 / 0 / 0 / 28.6 ± 16.4;
+- accounts held 180 / 110 / 100 / 156 / 350;
+- total held ₹28.5L / ₹30.7L / ₹28.5L / ₹37.3L / ₹91.5L, against ₹38.2L tainted still in the system.
+
+Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
+**Findings:**
+1. **Taint misses:** about 35% of the remaining taint is missed because confidence multiplies by the complaint's share of a mule's funds (about 1/15). Confidence falls to about 0.06 at the beneficiaries and stops before layering. With no confidence floor (one-seed diagnostic, config unchanged), capture is 82.3% and 307 accounts are held, still with no innocent account.
+2. **Deep merchants unreached:** at receipt time, little of a complaint's own money has reached the deep merchants, so the traced rules hold no innocent account and the likely-innocent flag is not exercised here. The baseline reaches merchants only by following transfers funded by other victims' earlier money.
+3. **Defaults unchanged:** no rule beats proportional clearly on capture (FIFO is +1.1 points within the sd), and proportional is the regulator-friendly default. `rule: proportional`, `min_confidence: 0.05`.
+
+**Open (owner's call):** a later trace horizon (re-trace as money moves), confidence without the share factor, and scoring the flag on baseline-held accounts.
+
 ## Pending
-- Tracing allocation rule default (proportional) to be confirmed after evaluation.
+- Tracing: later trace horizon / confidence definition / flag exercised on deep merchants (ADR-038).
 - India STR format (ADR-010).
 - Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
 - GNN in fusion: score the simulated graph on Colab, then switch `fusion.components.gnn` on (ADR-023).
