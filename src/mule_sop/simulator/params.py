@@ -26,8 +26,18 @@ class Occupation(BaseModel):
     income_sigma: float = Field(ge=0)
 
 
+class SampleParams(BaseModel):
+    """Graph-aware laptop sample of IBM HI-Small (ADR-016)."""
+
+    laundering_share: Share = 0.5  # share of the row budget spent on laundering-pattern seeds
+    hub_degree: int = Field(default=500, gt=0)  # accounts with more txns are never expanded
+    pool_size: int = Field(default=5_000, gt=0)  # candidate seeds of each kind
+    chunk_rows: int = Field(default=500_000, gt=0)  # CSV rows read at a time
+
+
 class BaseParams(BaseModel):
     ibm_laundering_as_mule: bool = True
+    sample: SampleParams = SampleParams()
 
 
 class AccountParams(BaseModel):

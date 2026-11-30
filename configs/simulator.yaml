@@ -7,6 +7,11 @@ seed: 42                         # all randomness flows from this (AGENTS.md)
 
 base:
   ibm_laundering_as_mule: true   # IBM accounts that both receive and send laundering txns are labelled mule (DATA.md)
+  sample:                        # laptop sample of HI-Small (ADR-016): seeds + 1-hop counterparties, all their txns
+    laundering_share: 0.5        # half the row budget goes to laundering-pattern members, half to random normal accounts
+    hub_degree: 500              # counterparties with more txns than this are kept as endpoints but not expanded
+    pool_size: 5000              # candidate seeds drawn of each kind before the greedy fill
+    chunk_rows: 500000           # CSV rows per read (memory)
 
 accounts:
   genuine_age_days: [365, 3650]  # existing customers opened 1-10 years before their first txn

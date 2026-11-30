@@ -5,7 +5,7 @@
 - Only public datasets and simulated data. **No real customer data, ever.**
 - Data lives on Google Drive (used from Colab), never in git.
 - Every simulated record has `synthetic=True`.
-- Small samples (under 50k transactions) may sit locally in `data/` (git-ignored) for tests on the laptop.
+- Small samples (under 200k transactions, ADR-016) may sit locally in `data/` (git-ignored) for tests on the laptop.
 
 ## Datasets
 

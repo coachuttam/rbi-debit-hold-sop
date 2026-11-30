@@ -14,7 +14,7 @@ import yaml
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-LOCAL_ROW_LIMIT = 50_000  # laptop cap from AGENTS.md / ARCHITECTURE.md (8 GB RAM)
+LOCAL_ROW_LIMIT = 200_000  # laptop cap (8 GB RAM); graph-aware sample, ADR-016
 
 
 class Settings(BaseSettings):
@@ -27,7 +27,8 @@ class Settings(BaseSettings):
     output_dir: Path = Path("outputs")
     # Local sample: read in place, read-only, never copied (ADR-008).
     local_ibm_csv: Path = Path.home() / "aml-gnn-transfer/data/Small_HI/HI-Small_Trans.csv"
-    local_max_rows: int = Field(default=20_000, gt=0, le=LOCAL_ROW_LIMIT)
+    local_ibm_patterns: Path = Path.home() / "aml-gnn-transfer/data/Small_HI/HI-Small_Patterns.txt"
+    local_max_rows: int = Field(default=200_000, gt=0, le=LOCAL_ROW_LIMIT)
     policy_file: Path = Path("configs/policy/india_rbi_2026.yaml")
     simulator_file: Path = Path("configs/simulator.yaml")
     ollama_host: str = "http://localhost:11434"

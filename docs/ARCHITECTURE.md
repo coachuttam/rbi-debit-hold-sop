@@ -65,7 +65,7 @@ src/mule_sop/
 
 | Task | Where |
 | --- | --- |
-| Code, tests, small samples | Laptop (8 GB), data under 50k transactions |
+| Code, tests, small samples | Laptop (8 GB), data under 200k transactions (ADR-016) |
 | Simulator full run, GNN training | Google Colab GPU; data on Google Drive |
 | LLM drafts | Ollama, local |
 | Demo | Streamlit, local (or Hugging Face Spaces with precomputed outputs only) |

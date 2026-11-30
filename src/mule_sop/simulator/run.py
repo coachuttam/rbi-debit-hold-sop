@@ -76,7 +76,7 @@ def main() -> None:
 
     settings = Settings()
     params = load_params(settings.simulator_file)
-    result = simulate(load_ibm_sample(settings), params)
+    result = simulate(load_ibm_sample(settings, params.base.sample, params.seed), params)
     write(result, settings.output_dir / "sim")
     counts = result.labels["label"].value_counts().to_dict()
     print(f"txns={len(result.transactions)} accounts={len(result.accounts)} labels={counts}")

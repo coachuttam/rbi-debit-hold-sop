@@ -10,6 +10,7 @@ Reused (aml-pipeline paths):
 - src/ollama_generate.py `chat`: one non-streamed answer from a local Ollama
 - src/evidence_flow.py   `flow_selection`: onward/backward money-flow rows (evidence subgraph)
 - src/gnn_scores.py      `GnnScores`, `load_gnn_scores`, `second_opinion_text`
+- src/ground_truth.py    `read_patterns`: IBM laundering-pattern file -> transaction keys
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from src.gnn_scores import (
     load_gnn_scores,
     second_opinion_text,
 )
+from src.ground_truth import read_patterns
 from src.ollama_generate import chat as ollama_chat
 
 __all__ = [
@@ -37,5 +39,6 @@ __all__ = [
     "load_gnn_scores",
     "load_in_multignn_order",
     "ollama_chat",
+    "read_patterns",
     "second_opinion_text",
 ]

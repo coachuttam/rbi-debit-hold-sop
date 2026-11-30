@@ -51,7 +51,7 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 **Why:** rules may change; Middle East versions without code changes.
 
 ## ADR-008: Data source and laptop sample (30 Nov 2026)
-**Decision:** data paths come from config (`.env` → `mule_sop.config.Settings`). Locally, IBM HI-Small is read in place from `~/aml-gnn-transfer/data/Small_HI/` (read-only), capped at `LOCAL_MAX_ROWS` (default 20k, hard limit 50k), never copied. Tests use made-up data only.
+**Decision:** data paths come from config (`.env` → `mule_sop.config.Settings`). Locally, IBM HI-Small is read in place from `~/aml-gnn-transfer/data/Small_HI/` (read-only), capped at `LOCAL_MAX_ROWS` (default 20k, hard limit 50k; superseded by ADR-016: graph-aware, 200k), never copied. Tests use made-up data only.
 **Why:** 8 GB laptop; no duplicate data; tests independent of local files.
 
 ## ADR-009: GNN explanation = evidence subgraph (30 Nov 2026)
@@ -84,6 +84,12 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 **Decision:** `scripts/link_libomp.sh` adds the rpath `@loader_path/../../sklearn/.dylibs` to `.venv`'s `lib_lightgbm.dylib` and re-signs it ad hoc. No system install (no Homebrew on this laptop).
 **Why:** the LightGBM 4.7.0 macOS wheel looks for libomp only under `/opt/homebrew` and `/opt/local`. aml-pipeline's 4.6.0 was built locally against `~/anaconda3/lib/libomp.dylib`, which we don't want to depend on. Reusing sklearn's copy keeps one OpenMP runtime in the process (checked with threadpoolctl).
 **Consequence:** reinstalling or upgrading lightgbm removes the rpath; rerun the script. Colab is unaffected.
+
+## ADR-016: Graph-aware laptop sample of HI-Small (30 Nov 2026)
+**Decision:** the local IBM sample is no longer the first N rows, which covered only 29 minutes. `simulator.ibm.graph_sample` reads HI-Small in chunks and seeds a sample with laundering-pattern members (aml-pipeline `ground_truth.read_patterns` via `_compat`) and random normal accounts, half the row budget each. It adds their 1-hop counterparties; accounts with more than `hub_degree` txns stay endpoints and are not expanded. It keeps **every** transaction touching the chosen accounts across the whole file. The row cap is the sum of chosen accounts' degrees, so it never exceeds `LOCAL_MAX_ROWS`, now 200k (hard limit 200k). Settings are in `configs/simulator.yaml` `base.sample`. `edge_id` stays the raw row number, so ids still join with the GNN export.
+**Measured (seed 42):** 162,606 rows, 23,689 accounts, 2,279 laundering txns, 1–18 Sep 2022 (dense 1–10 Sep), 14 s, peak RSS 622 MB.
+**Why:** the full 10 days are needed for time splits and day-by-day scoring; graph-aware sampling keeps neighbourhoods intact for hub and fan-in features.
+**Consequence:** supersedes ADR-008's 20k/50k numbers. Full data stays on Colab.
 
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
