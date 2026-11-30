@@ -46,6 +46,7 @@ cd amlock-mule-sop
 uv venv --python 3.12.12 .venv && source .venv/bin/activate   # ADR-011
 uv pip install -e ".[dev,pipeline]"
 scripts/link_old_repos.sh       # .pth link to ~/aml-pipeline (ADR-001)
+scripts/link_libomp.sh          # LightGBM uses sklearn's bundled libomp (ADR-015, macOS)
 cp .env.example .env            # edit paths; never commit .env
 pytest -q                       # all tests must pass
 ruff check . && ruff format .   # lint + format

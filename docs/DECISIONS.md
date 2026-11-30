@@ -80,6 +80,11 @@ From aml-gnn-transfer (Colab): data loaders, Multi-PNA model builder and checkpo
 **Why:** open_date windows give zeros for older accounts, which include most look-alikes; trailing windows describe every account at the moment it is scored.
 **Consequence:** features are computed as of a score date, using only transactions before it (no look-ahead). The open-date set stays for early-life signals.
 
+## ADR-015: LightGBM uses scikit-learn's bundled libomp (30 Nov 2026)
+**Decision:** `scripts/link_libomp.sh` adds the rpath `@loader_path/../../sklearn/.dylibs` to `.venv`'s `lib_lightgbm.dylib` and re-signs it ad hoc. No system install (no Homebrew on this laptop).
+**Why:** the LightGBM 4.7.0 macOS wheel looks for libomp only under `/opt/homebrew` and `/opt/local`. aml-pipeline's 4.6.0 was built locally against `~/anaconda3/lib/libomp.dylib`, which we don't want to depend on. Reusing sklearn's copy keeps one OpenMP runtime in the process (checked with threadpoolctl).
+**Consequence:** reinstalling or upgrading lightgbm removes the rpath; rerun the script. Colab is unaffected.
+
 ## Pending
 - Tracing allocation rule default (proportional) to be confirmed after evaluation.
 - India STR format (ADR-010).
