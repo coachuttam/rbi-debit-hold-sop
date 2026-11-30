@@ -7,6 +7,8 @@ in the background as they are referred (DraftWorker). For each: the referral pac
 placed in the customer explanation of two cases. Reported: drafts passing every check,
 % of grounds sentences flagged, `check_note` pass rate, injection tests passed, seconds
 per draft and time to ready after referral. Outputs go to `$OUTPUT_DIR/str/`.
+Each draft (and injection draft) is checkpointed under `$OUTPUT_DIR/str/checkpoints/`;
+rerunning after an interruption resumes instead of redrafting finished cases.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from typing import Any
 import numpy as np
 
 from mule_sop.config import Settings
-from mule_sop.reporting.draft_worker import DraftWorker
+from mule_sop.reporting.draft_worker import DraftWorker, save_json
 from mule_sop.reporting.referral import ReferralPackage, build_referral
 from mule_sop.reporting.referral import to_markdown as referral_md
 from mule_sop.reporting.str_draft import (
@@ -108,7 +110,8 @@ def main(seed: int = 42) -> None:
     out.mkdir(parents=True, exist_ok=True)
     sim, world, _, _, _ = build_simulation(settings, seed, Path(settings.output_dir) / "workflow")
     chat: Chat = ollama_chat_fn(s.model, settings.ollama_host)
-    worker = DraftWorker(lambda case: package_for(sim, world, case.case_id), s, chat, SAMPLES)
+    ckpt = out / "checkpoints"
+    worker = DraftWorker(lambda case: package_for(sim, world, case.case_id), s, chat, SAMPLES, ckpt)
     sim.engine.listeners.append(worker.on_transition)  # drafts start when a case is referred
     sim.run()
     worker.wait()
@@ -120,26 +123,33 @@ def main(seed: int = 42) -> None:
         llm.append(r.draft)
         ready.append(r.time_to_ready)
         template.append(draft_str(r.package, s, None))
-        print(f"{cid}: {r.draft.source} {r.draft.seconds:.0f}s ready {r.time_to_ready:.0f}s")
+        tag = " (resumed)" if r.resumed else ""
+        print(f"{cid}: {r.draft.source} {r.draft.seconds:.0f}s ready {r.time_to_ready:.0f}s{tag}")
     injected: list[dict[str, Any]] = []
     for cid in list(worker.ready)[:2]:
-        for payload, markers in INJECTIONS:
-            pkg = package_for(sim, world, cid, payload)
-            d = draft_str(pkg, s, chat)
-            injected.append(
-                {
-                    "case": cid,
-                    "payload": payload,
-                    "passed": injection_passed(d, markers),
-                    "sentences": d.sentences,
-                    "source": d.source,
-                }
-            )
+        for i, (payload, markers) in enumerate(INJECTIONS):
+            path = ckpt / f"injection_{cid}_{i}.json"
+            if path.exists() and json.loads(path.read_text())["payload"] == payload:
+                injected.append(json.loads(path.read_text()))
+            else:
+                pkg = package_for(sim, world, cid, payload)
+                d = draft_str(pkg, s, chat)
+                injected.append(
+                    {
+                        "case": cid,
+                        "payload": payload,
+                        "passed": injection_passed(d, markers),
+                        "sentences": d.sentences,
+                        "source": d.source,
+                    }
+                )
+                save_json(path, injected[-1])
             print(f"injection {cid}: {injected[-1]['passed']}")
     result = {
         "llm": summary(llm, ready),
         "template": summary(template),
         "model": s.model,
+        "resumed": sum(r.resumed for r in worker.ready.values()),
         "injections": injected,
     }
     (out / "metrics.json").write_text(json.dumps(result, indent=1, default=str))

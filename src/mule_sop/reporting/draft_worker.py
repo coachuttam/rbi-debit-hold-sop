@@ -4,15 +4,23 @@ The engine calls `on_transition`; the referral package is snapshotted at once (c
 consistent with the case at referral) and queued. One worker thread drafts in order
 (the local Ollama serves one request at a time). Time-to-ready = wall-clock seconds
 from queueing to a finished draft (queue wait + generation).
+
+With `checkpoint` set, each finished draft is saved as `<case_id>.json` (atomic write);
+a rerun restores a case instead of redrafting it when its saved package is identical,
+so an interrupted evaluation resumes where it stopped.
 """
 
 from __future__ import annotations
 
+import json
+import os
 import queue
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
 
 from mule_sop.reporting.referral import ReferralPackage
 from mule_sop.reporting.str_draft import Chat, Draft, StrSettings, draft_str
@@ -25,6 +33,7 @@ class Ready:
     draft: Draft
     queued_at: float
     ready_at: float
+    resumed: bool = False  # restored from a checkpoint, not drafted in this run
 
     @property
     def time_to_ready(self) -> float:
@@ -40,6 +49,7 @@ class DraftWorker:
         settings: StrSettings,
         chat: Chat | None,
         limit: int | None = None,
+        checkpoint: Path | None = None,
     ) -> None:
         self.build_package, self.settings, self.chat, self.limit = (
             build_package,
@@ -49,6 +59,9 @@ class DraftWorker:
         )
         self.jobs: queue.Queue[tuple[ReferralPackage, float]] = queue.Queue()
         self.ready: dict[str, Ready] = {}
+        self.checkpoint = checkpoint
+        if checkpoint is not None:
+            checkpoint.mkdir(parents=True, exist_ok=True)
         self.queued = 0
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
@@ -64,11 +77,48 @@ class DraftWorker:
         while True:
             pkg, queued_at = self.jobs.get()
             try:
+                restored = self._restore(pkg)
+                if restored is not None:
+                    self.ready[pkg.case_id] = restored
+                    continue
                 draft = draft_str(pkg, self.settings, self.chat)
-                self.ready[pkg.case_id] = Ready(pkg, draft, queued_at, time.time())
+                r = Ready(pkg, draft, queued_at, time.time())
+                self.ready[pkg.case_id] = r
+                self._save(r)
             finally:
                 self.jobs.task_done()
+
+    def _path(self, case_id: str) -> Path | None:
+        return None if self.checkpoint is None else self.checkpoint / f"{case_id}.json"
+
+    def _save(self, r: Ready) -> None:
+        path = self._path(r.package.case_id)
+        if path is not None:
+            save_json(
+                path,
+                {
+                    "package": r.package.model_dump(mode="json"),
+                    "draft": asdict(r.draft),
+                    "time_to_ready": r.time_to_ready,
+                },
+            )
+
+    def _restore(self, pkg: ReferralPackage) -> Ready | None:
+        path = self._path(pkg.case_id)
+        if path is None or not path.exists():
+            return None
+        saved = json.loads(path.read_text())
+        if saved["package"] != pkg.model_dump(mode="json"):
+            return None  # the case changed since the checkpoint: draft it again
+        return Ready(pkg, Draft(**saved["draft"]), 0.0, saved["time_to_ready"], resumed=True)
 
     def wait(self) -> None:
         """Block until every queued draft is ready."""
         self.jobs.join()
+
+
+def save_json(path: Path, data: Any) -> None:
+    """Write JSON atomically, so a crash never leaves a half-written checkpoint."""
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1, default=str))
+    os.replace(tmp, path)

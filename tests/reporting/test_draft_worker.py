@@ -36,3 +36,25 @@ def test_referral_queues_a_draft_that_becomes_ready() -> None:
     worker.wait()
     ready = worker.ready["CASE000007"]
     assert worker.queued == 1 and ready.draft.passes and ready.time_to_ready >= 0
+
+
+def test_checkpoint_resumes_without_redrafting(tmp_path: Path) -> None:
+    settings = load_str_settings(ROOT / "configs/str.yaml")
+
+    def chat(_messages: list[dict[str, str]]) -> str:
+        return "Victim account SIM-VIC000045 paid ₹25,312.50 to SIM-MULE000123. [F02]"
+
+    def no_chat(_messages: list[dict[str, str]]) -> str:
+        raise AssertionError("a checkpointed case must not be drafted again")
+
+    first = DraftWorker(lambda case: package(), settings, chat, checkpoint=tmp_path)
+    first.jobs.put((package(), 0.0))
+    first.wait()
+    pkg = package()
+    assert (tmp_path / f"{pkg.case_id}.json").exists()
+    assert not list(tmp_path.glob("*.tmp"))
+    second = DraftWorker(lambda case: package(), settings, no_chat, checkpoint=tmp_path)
+    second.jobs.put((pkg, 0.0))
+    second.wait()
+    again = second.ready[pkg.case_id]
+    assert again.resumed and again.draft == first.ready[pkg.case_id].draft
