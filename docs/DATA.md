@@ -18,14 +18,25 @@
 ## Layout on Google Drive
 
 ```
-MyDrive/aml-data/ibm-aml/          raw IBM files
-MyDrive/aml-data/baf/              raw BAF Base file
+MyDrive/aml-gnn-transfer/              Project 4's folder (read only from this repo)
+  data/Small_HI/HI-Small_Trans.csv     raw IBM HI-Small (EdgeID = row)
+  data/Small_HI/formatted_transactions.csv   Multi-GNN's edge file
+  data/multignn_runs/pna_source_f1.0_s0/     run folder (data_config.json)
+  phaseD/models/pna_source_f1.0_s0/checkpoint_True.tar   PNA source model
+  graph_cache/                         Project 4's prepared graphs
+MyDrive/aml_gnn_scores/                GNN scorer scripts
+  gnn_export_hi_small.py               copy of notebooks/vendor/ (ADR-044)
+  gnn_export.py, gnn_scores.parquet    older export, kept as is
 MyDrive/amlock-mule-sop/outputs/
+  gnn/edge_scores.parquet              stock export (model check only)
+  gnn/edge_scores_asof.parquet         test-period scores per score date (ADR-044)
+  gnn/account_scores_asof.parquet      account scores per score date (ADR-044)
   sim/accounts.parquet
   sim/transactions.parquet
   sim/labels.parquet               mule | genuine_lookalike | normal
   sim/police_requests.parquet
   features/  models/  eval/
+BAF Base file                          planned, not downloaded yet; path TBD
 ```
 
 Paths come from `.env` (see `.env.example`).
