@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "amlock-mule-sop"
+version = "0.1.0"
+description = "Mule account SOP module: detection, fund tracing, hold workflow (synthetic data only)"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy",
+  "pandas",
+  "pyarrow",
+  "pyyaml",
+  "pydantic>=2",
+  "pydantic-settings>=2",
+  "python-dotenv",
+]
+
+[project.optional-dependencies]
+# What the reused aml-pipeline modules need at import time (it has no pyproject).
+pipeline = ["scikit-learn", "lightgbm", "shap", "networkx"]
+dev = ["pytest", "ruff==0.6.9", "mypy", "pandas-stubs", "types-PyYAML", "pre-commit"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+packages = ["mule_sop"]
+
+[[tool.mypy.overrides]]
+# aml-pipeline is untyped and imported only through mule_sop._compat.
+module = ["src", "src.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

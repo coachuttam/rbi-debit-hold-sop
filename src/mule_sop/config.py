@@ -1,0 +1,44 @@
+"""Settings from `.env` plus YAML loading.
+
+Paths and the seed come from the environment (`.env`, see `.env.example`), never from
+code. Local runs read a capped sample of IBM HI-Small in place from the read-only
+aml-gnn-transfer checkout; it is never copied into this repo (DATA.md, ADR-008).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+LOCAL_ROW_LIMIT = 50_000  # laptop cap from AGENTS.md / ARCHITECTURE.md (8 GB RAM)
+
+
+class Settings(BaseSettings):
+    """Environment-driven settings. Every field can be set in `.env`."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    ibm_aml_dir: Path = Path("data/ibm-aml")
+    baf_dir: Path = Path("data/baf")
+    output_dir: Path = Path("outputs")
+    # Local sample: read in place, read-only, never copied (ADR-008).
+    local_ibm_csv: Path = Path.home() / "aml-gnn-transfer/data/Small_HI/HI-Small_Trans.csv"
+    local_max_rows: int = Field(default=20_000, gt=0, le=LOCAL_ROW_LIMIT)
+    policy_file: Path = Path("configs/policy/india_rbi_2026.yaml")
+    simulator_file: Path = Path("configs/simulator.yaml")
+    ollama_host: str = "http://localhost:11434"
+    ollama_model: str = "llama3.1:8b"
+    seed: int = 42
+
+
+def load_yaml(path: Path) -> dict[str, Any]:
+    """Read a YAML mapping; raise if the file is not a mapping."""
+    with Path(path).open(encoding="utf-8") as handle:
+        data = yaml.safe_load(handle)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} must hold a YAML mapping")
+    return data
