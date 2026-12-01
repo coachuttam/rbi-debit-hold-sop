@@ -188,6 +188,17 @@ def display_ids(texts: list[str]) -> dict[str, str]:
     return {acc: f"ACC-{i + 1:04d}" for i, acc in enumerate(found)}
 
 
+def write_demo_request(folder: Path) -> Path:
+    """The demo's late request alone (the docs cite it; requests.json is too large to track)."""
+    meta = json.loads((folder / "meta.json").read_text())
+    rid = meta["demo"]["late_request_id"]
+    req = next(r for r in json.loads((folder / "requests.json").read_text())
+               if r["request_id"] == rid)  # fmt: skip
+    path = folder / "demo_request.json"
+    path.write_text(json.dumps(req, indent=1, default=str))
+    return path
+
+
 def main() -> None:
     t0 = time.time()
     settings = Settings()
@@ -228,6 +239,7 @@ def main() -> None:
     (out / "cases.json").write_text(json.dumps(cases, default=str))
     (out / "requests.json").write_text(json.dumps(requests, default=str))
     (out / "meta.json").write_text(json.dumps(meta, indent=1, default=str))
+    write_demo_request(out)
     print(f"{len(cases)} cases, {len(requests)} requests, demo {meta['demo']}, "
           f"{time.time() - t0:.0f} s -> {out}")  # fmt: skip
 

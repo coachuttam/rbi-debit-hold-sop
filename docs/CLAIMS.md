@@ -11,7 +11,7 @@ with its condition, never alone.
 | Proportional tracing holds far fewer innocent accounts than naive tracing | 2.8 ± 2.6 vs 41.3 ± 17.7 a seed | requests reach the bank 2-72 h after the payment; fresh seeds 100-109; magnitude depends on the assumptions (see the flags below) | `outputs/tracing/fresh_seeds/report.md` § Rules vs naive baseline (seeds 100-109) | yes |
 | Innocent money held stays about ₹0 | proportional ₹0.0L ± 0.0L a seed | fresh seeds 100-109; also about ₹0 at every sensitivity level (`outputs/sensitivity/report.md` § Claims we can make (seeds 42-46)) | `outputs/tracing/fresh_seeds/report.md` § Rules vs naive baseline (seeds 100-109) | no |
 | Capture depends on how late the police request arrives | 96% / 80% / 45% | request delay 2-24 / 2-72 / 72-168 h; always quote with the delay | `outputs/sensitivity/metrics.json` § assumptions.request_delay_hours | yes |
-| Late request: naive freezes innocent merchants, ours sends them to review | 16 frozen (₹7.3L) vs 3 sent to review, 0 held | one demo request, day 7, seed 42 | `outputs/app/requests.json` § SIM-REQ000059 › late (day 7) | yes |
+| Late request: naive freezes innocent merchants, ours sends them to review | 16 frozen (₹7.3L) vs 3 sent to review, 0 held | one demo request, day 7, seed 42 | `outputs/app/demo_request.json` § SIM-REQ000059 › late (day 7) | yes |
 | Genuine customers who explain are released quickly | median 7.6 days | simulated staff act within policy; seeds 42-46 | `outputs/workflow/metrics.json` § normal / stress / no_reminders runs (seeds 42-46) | no |
 | No SOP deadline missed under compliant staff | 0 missed | simulated staff act within policy; a stress run with late staff misses 47.2 | `outputs/workflow/metrics.json` § normal / stress / no_reminders runs (seeds 42-46) | yes (staff behaviour) |
 | Reminders cut genuine non- or late replies | 16.6 → 11.0 a seed | assumed reminder effects (configs/workflow_sim.yaml); paired seeds (CRN) | `outputs/workflow/metrics.json` § normal / stress / no_reminders runs (seeds 42-46) | yes |
@@ -35,4 +35,4 @@ the "about ₹0" claim stands.
   request delay. Use the naive comparison instead.
 - **A single genuine ₹-at-day-90 figure:** replaced by the per-seed range.
 - **"Held 1.0× the reported amount":** rounded. The exact ratio is 0.97×
-  (`outputs/app/requests.json` § SIM-REQ000059 › late (day 7)).
+  (`outputs/app/demo_request.json` § SIM-REQ000059 › late (day 7)).

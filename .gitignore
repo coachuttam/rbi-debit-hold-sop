@@ -6,7 +6,33 @@
 # Data and models (live on Google Drive / Colab, never in git)
 data/
 models/
-outputs/
+outputs/*
+# Evidence the generated docs cite (REPORT/CLAIMS/MODEL_CARD): tracked so the numbers survive this
+# laptop. Each file is synthetic and <= 1 MB (tests/test_report_docs.py). Everything else stays ignored.
+!outputs/app/
+outputs/app/*
+!outputs/app/meta.json
+!outputs/app/demo_request.json
+!outputs/detection/
+outputs/detection/*
+!outputs/detection/gnn_confirm.json
+!outputs/detection/gnn_powered.json
+!outputs/detection/report.md
+!outputs/sensitivity/
+outputs/sensitivity/*
+!outputs/sensitivity/metrics.json
+!outputs/sensitivity/report.md
+!outputs/str/
+outputs/str/*
+!outputs/str/metrics.json
+!outputs/tracing/
+outputs/tracing/*
+!outputs/tracing/fresh_seeds/
+outputs/tracing/fresh_seeds/*
+!outputs/tracing/fresh_seeds/report.md
+!outputs/workflow/
+outputs/workflow/*
+!outputs/workflow/metrics.json
 *.parquet
 *.csv
 *.pt

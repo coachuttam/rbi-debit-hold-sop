@@ -1,0 +1,1661 @@
+{
+ "dates": [
+  "2022-09-10",
+  "2022-09-11"
+ ],
+ "units": 278,
+ "accounts": 234,
+ "pooled": {
+  "behaviour": 0.14388489208633093,
+  "a_fused_gnn": 0.22302158273381295,
+  "b_rank_average": 0.2446043165467626,
+  "fused_no_gnn": 0.22302158273381295
+ },
+ "gain": {
+  "a_fused_gnn": {
+   "gain": 0.07913669064748201,
+   "lo": 0.024559256532940745,
+   "hi": 0.1347517730496454
+  },
+  "b_rank_average": {
+   "gain": 0.10071942446043165,
+   "lo": 0.05838885202388852,
+   "hi": 0.1438362172554674
+  }
+ },
+ "per_seed": {
+  "44": {
+   "mules": 14.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.2857142857142857,
+     "flagged_accounts": 42.0,
+     "precision": 0.09523809523809523
+    },
+    "0.01": {
+     "recall": 0.35714285714285715,
+     "flagged_accounts": 81.0,
+     "precision": 0.06172839506172839
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 10.0,
+     "precision": 0.1
+    },
+    "0.005": {
+     "recall": 0.21428571428571427,
+     "flagged_accounts": 41.0,
+     "precision": 0.07317073170731707
+    },
+    "0.01": {
+     "recall": 0.21428571428571427,
+     "flagged_accounts": 78.0,
+     "precision": 0.038461538461538464
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.14285714285714285,
+     "flagged_accounts": 9.0,
+     "precision": 0.2222222222222222
+    },
+    "0.005": {
+     "recall": 0.35714285714285715,
+     "flagged_accounts": 44.0,
+     "precision": 0.11363636363636363
+    },
+    "0.01": {
+     "recall": 0.42857142857142855,
+     "flagged_accounts": 84.0,
+     "precision": 0.07142857142857142
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 11.0,
+     "precision": 0.09090909090909091
+    },
+    "0.005": {
+     "recall": 0.21428571428571427,
+     "flagged_accounts": 40.0,
+     "precision": 0.075
+    },
+    "0.01": {
+     "recall": 0.21428571428571427,
+     "flagged_accounts": 78.0,
+     "precision": 0.038461538461538464
+    }
+   }
+  },
+  "45": {
+   "mules": 12.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.0,
+     "flagged_accounts": 42.0,
+     "precision": 0.0
+    },
+    "0.01": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 77.0,
+     "precision": 0.012987012987012988
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 7.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 37.0,
+     "precision": 0.05405405405405406
+    },
+    "0.01": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 73.0,
+     "precision": 0.0273972602739726
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 44.0,
+     "precision": 0.045454545454545456
+    },
+    "0.01": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 87.0,
+     "precision": 0.022988505747126436
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 7.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 37.0,
+     "precision": 0.05405405405405406
+    },
+    "0.01": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 72.0,
+     "precision": 0.027777777777777776
+    }
+   }
+  },
+  "46": {
+   "mules": 11.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.18181818181818182,
+     "flagged_accounts": 41.0,
+     "precision": 0.04878048780487805
+    },
+    "0.01": {
+     "recall": 0.2727272727272727,
+     "flagged_accounts": 78.0,
+     "precision": 0.038461538461538464
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.09090909090909091,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.18181818181818182,
+     "flagged_accounts": 34.0,
+     "precision": 0.058823529411764705
+    },
+    "0.01": {
+     "recall": 0.45454545454545453,
+     "flagged_accounts": 68.0,
+     "precision": 0.07352941176470588
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.09090909090909091,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.18181818181818182,
+     "flagged_accounts": 39.0,
+     "precision": 0.05128205128205128
+    },
+    "0.01": {
+     "recall": 0.18181818181818182,
+     "flagged_accounts": 78.0,
+     "precision": 0.02564102564102564
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.09090909090909091,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.2727272727272727,
+     "flagged_accounts": 34.0,
+     "precision": 0.08823529411764706
+    },
+    "0.01": {
+     "recall": 0.45454545454545453,
+     "flagged_accounts": 69.0,
+     "precision": 0.07246376811594203
+    }
+   }
+  },
+  "47": {
+   "mules": 14.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.21428571428571427,
+     "flagged_accounts": 10.0,
+     "precision": 0.3
+    },
+    "0.005": {
+     "recall": 0.2857142857142857,
+     "flagged_accounts": 43.0,
+     "precision": 0.09302325581395349
+    },
+    "0.01": {
+     "recall": 0.2857142857142857,
+     "flagged_accounts": 84.0,
+     "precision": 0.047619047619047616
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.14285714285714285,
+     "flagged_accounts": 9.0,
+     "precision": 0.2222222222222222
+    },
+    "0.005": {
+     "recall": 0.2857142857142857,
+     "flagged_accounts": 37.0,
+     "precision": 0.10810810810810811
+    },
+    "0.01": {
+     "recall": 0.5,
+     "flagged_accounts": 72.0,
+     "precision": 0.09722222222222222
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.21428571428571427,
+     "flagged_accounts": 9.0,
+     "precision": 0.3333333333333333
+    },
+    "0.005": {
+     "recall": 0.2857142857142857,
+     "flagged_accounts": 44.0,
+     "precision": 0.09090909090909091
+    },
+    "0.01": {
+     "recall": 0.2857142857142857,
+     "flagged_accounts": 85.0,
+     "precision": 0.047058823529411764
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 8.0,
+     "precision": 0.125
+    },
+    "0.005": {
+     "recall": 0.2857142857142857,
+     "flagged_accounts": 37.0,
+     "precision": 0.10810810810810811
+    },
+    "0.01": {
+     "recall": 0.42857142857142855,
+     "flagged_accounts": 71.0,
+     "precision": 0.08450704225352113
+    }
+   }
+  },
+  "48": {
+   "mules": 12.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 7.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.25,
+     "flagged_accounts": 36.0,
+     "precision": 0.08333333333333333
+    },
+    "0.01": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 74.0,
+     "precision": 0.05405405405405406
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 7.0,
+     "precision": 0.14285714285714285
+    },
+    "0.005": {
+     "recall": 0.5,
+     "flagged_accounts": 40.0,
+     "precision": 0.15
+    },
+    "0.01": {
+     "recall": 0.5,
+     "flagged_accounts": 71.0,
+     "precision": 0.08450704225352113
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 8.0,
+     "precision": 0.25
+    },
+    "0.005": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 40.0,
+     "precision": 0.1
+    },
+    "0.01": {
+     "recall": 0.4166666666666667,
+     "flagged_accounts": 82.0,
+     "precision": 0.06097560975609756
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 7.0,
+     "precision": 0.14285714285714285
+    },
+    "0.005": {
+     "recall": 0.5,
+     "flagged_accounts": 38.0,
+     "precision": 0.15789473684210525
+    },
+    "0.01": {
+     "recall": 0.5,
+     "flagged_accounts": 73.0,
+     "precision": 0.0821917808219178
+    }
+   }
+  },
+  "49": {
+   "mules": 10.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.3,
+     "flagged_accounts": 41.0,
+     "precision": 0.07317073170731707
+    },
+    "0.01": {
+     "recall": 0.4,
+     "flagged_accounts": 76.0,
+     "precision": 0.05263157894736842
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.1,
+     "flagged_accounts": 8.0,
+     "precision": 0.125
+    },
+    "0.005": {
+     "recall": 0.3,
+     "flagged_accounts": 38.0,
+     "precision": 0.07894736842105263
+    },
+    "0.01": {
+     "recall": 0.4,
+     "flagged_accounts": 74.0,
+     "precision": 0.05405405405405406
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.2,
+     "flagged_accounts": 9.0,
+     "precision": 0.2222222222222222
+    },
+    "0.005": {
+     "recall": 0.4,
+     "flagged_accounts": 39.0,
+     "precision": 0.10256410256410256
+    },
+    "0.01": {
+     "recall": 0.5,
+     "flagged_accounts": 81.0,
+     "precision": 0.06172839506172839
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.1,
+     "flagged_accounts": 8.0,
+     "precision": 0.125
+    },
+    "0.005": {
+     "recall": 0.3,
+     "flagged_accounts": 38.0,
+     "precision": 0.07894736842105263
+    },
+    "0.01": {
+     "recall": 0.4,
+     "flagged_accounts": 73.0,
+     "precision": 0.0547945205479452
+    }
+   }
+  },
+  "50": {
+   "mules": 12.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.25,
+     "flagged_accounts": 41.0,
+     "precision": 0.07317073170731707
+    },
+    "0.01": {
+     "recall": 0.25,
+     "flagged_accounts": 84.0,
+     "precision": 0.03571428571428571
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.0,
+     "flagged_accounts": 37.0,
+     "precision": 0.0
+    },
+    "0.01": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 73.0,
+     "precision": 0.0547945205479452
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 44.0,
+     "precision": 0.09090909090909091
+    },
+    "0.01": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 87.0,
+     "precision": 0.04597701149425287
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.0,
+     "flagged_accounts": 36.0,
+     "precision": 0.0
+    },
+    "0.01": {
+     "recall": 0.25,
+     "flagged_accounts": 72.0,
+     "precision": 0.041666666666666664
+    }
+   }
+  },
+  "51": {
+   "mules": 12.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 40.0,
+     "precision": 0.05
+    },
+    "0.01": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 81.0,
+     "precision": 0.04938271604938271
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.25,
+     "flagged_accounts": 39.0,
+     "precision": 0.07692307692307693
+    },
+    "0.01": {
+     "recall": 0.5,
+     "flagged_accounts": 74.0,
+     "precision": 0.08108108108108109
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 43.0,
+     "precision": 0.09302325581395349
+    },
+    "0.01": {
+     "recall": 0.5,
+     "flagged_accounts": 84.0,
+     "precision": 0.07142857142857142
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.25,
+     "flagged_accounts": 39.0,
+     "precision": 0.07692307692307693
+    },
+    "0.01": {
+     "recall": 0.4166666666666667,
+     "flagged_accounts": 75.0,
+     "precision": 0.06666666666666667
+    }
+   }
+  },
+  "52": {
+   "mules": 11.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.09090909090909091,
+     "flagged_accounts": 11.0,
+     "precision": 0.09090909090909091
+    },
+    "0.005": {
+     "recall": 0.18181818181818182,
+     "flagged_accounts": 43.0,
+     "precision": 0.046511627906976744
+    },
+    "0.01": {
+     "recall": 0.18181818181818182,
+     "flagged_accounts": 85.0,
+     "precision": 0.023529411764705882
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.2727272727272727,
+     "flagged_accounts": 43.0,
+     "precision": 0.06976744186046512
+    },
+    "0.01": {
+     "recall": 0.2727272727272727,
+     "flagged_accounts": 84.0,
+     "precision": 0.03571428571428571
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.09090909090909091,
+     "flagged_accounts": 10.0,
+     "precision": 0.1
+    },
+    "0.005": {
+     "recall": 0.2727272727272727,
+     "flagged_accounts": 44.0,
+     "precision": 0.06818181818181818
+    },
+    "0.01": {
+     "recall": 0.36363636363636365,
+     "flagged_accounts": 89.0,
+     "precision": 0.0449438202247191
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.2727272727272727,
+     "flagged_accounts": 44.0,
+     "precision": 0.06818181818181818
+    },
+    "0.01": {
+     "recall": 0.2727272727272727,
+     "flagged_accounts": 82.0,
+     "precision": 0.036585365853658534
+    }
+   }
+  },
+  "53": {
+   "mules": 14.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 8.0,
+     "precision": 0.125
+    },
+    "0.005": {
+     "recall": 0.21428571428571427,
+     "flagged_accounts": 44.0,
+     "precision": 0.06818181818181818
+    },
+    "0.01": {
+     "recall": 0.42857142857142855,
+     "flagged_accounts": 85.0,
+     "precision": 0.07058823529411765
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.0,
+     "flagged_accounts": 38.0,
+     "precision": 0.0
+    },
+    "0.01": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 71.0,
+     "precision": 0.014084507042253521
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 7.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.42857142857142855,
+     "flagged_accounts": 42.0,
+     "precision": 0.14285714285714285
+    },
+    "0.01": {
+     "recall": 0.5714285714285714,
+     "flagged_accounts": 83.0,
+     "precision": 0.0963855421686747
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.0,
+     "flagged_accounts": 37.0,
+     "precision": 0.0
+    },
+    "0.01": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 70.0,
+     "precision": 0.014285714285714285
+    }
+   }
+  },
+  "54": {
+   "mules": 12.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 42.0,
+     "precision": 0.047619047619047616
+    },
+    "0.01": {
+     "recall": 0.25,
+     "flagged_accounts": 81.0,
+     "precision": 0.037037037037037035
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 39.0,
+     "precision": 0.05128205128205128
+    },
+    "0.01": {
+     "recall": 0.25,
+     "flagged_accounts": 77.0,
+     "precision": 0.03896103896103896
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 44.0,
+     "precision": 0.022727272727272728
+    },
+    "0.01": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 90.0,
+     "precision": 0.022222222222222223
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 39.0,
+     "precision": 0.05128205128205128
+    },
+    "0.01": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 76.0,
+     "precision": 0.02631578947368421
+    }
+   }
+  },
+  "55": {
+   "mules": 12.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 37.0,
+     "precision": 0.02702702702702703
+    },
+    "0.01": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 74.0,
+     "precision": 0.013513513513513514
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 7.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 35.0,
+     "precision": 0.05714285714285714
+    },
+    "0.01": {
+     "recall": 0.25,
+     "flagged_accounts": 76.0,
+     "precision": 0.039473684210526314
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 41.0,
+     "precision": 0.04878048780487805
+    },
+    "0.01": {
+     "recall": 0.25,
+     "flagged_accounts": 83.0,
+     "precision": 0.03614457831325301
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 6.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 34.0,
+     "precision": 0.029411764705882353
+    },
+    "0.01": {
+     "recall": 0.25,
+     "flagged_accounts": 74.0,
+     "precision": 0.04054054054054054
+    }
+   }
+  },
+  "56": {
+   "mules": 9.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.0,
+     "flagged_accounts": 41.0,
+     "precision": 0.0
+    },
+    "0.01": {
+     "recall": 0.1111111111111111,
+     "flagged_accounts": 79.0,
+     "precision": 0.012658227848101266
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 37.0,
+     "precision": 0.08108108108108109
+    },
+    "0.01": {
+     "recall": 0.4444444444444444,
+     "flagged_accounts": 69.0,
+     "precision": 0.057971014492753624
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.1111111111111111,
+     "flagged_accounts": 43.0,
+     "precision": 0.023255813953488372
+    },
+    "0.01": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 86.0,
+     "precision": 0.03488372093023256
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 7.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 37.0,
+     "precision": 0.08108108108108109
+    },
+    "0.01": {
+     "recall": 0.4444444444444444,
+     "flagged_accounts": 69.0,
+     "precision": 0.057971014492753624
+    }
+   }
+  },
+  "57": {
+   "mules": 11.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.09090909090909091,
+     "flagged_accounts": 10.0,
+     "precision": 0.1
+    },
+    "0.005": {
+     "recall": 0.09090909090909091,
+     "flagged_accounts": 43.0,
+     "precision": 0.023255813953488372
+    },
+    "0.01": {
+     "recall": 0.09090909090909091,
+     "flagged_accounts": 83.0,
+     "precision": 0.012048192771084338
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.09090909090909091,
+     "flagged_accounts": 40.0,
+     "precision": 0.025
+    },
+    "0.01": {
+     "recall": 0.2727272727272727,
+     "flagged_accounts": 75.0,
+     "precision": 0.04
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.0,
+     "flagged_accounts": 45.0,
+     "precision": 0.0
+    },
+    "0.01": {
+     "recall": 0.2727272727272727,
+     "flagged_accounts": 86.0,
+     "precision": 0.03488372093023256
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.09090909090909091,
+     "flagged_accounts": 38.0,
+     "precision": 0.02631578947368421
+    },
+    "0.01": {
+     "recall": 0.2727272727272727,
+     "flagged_accounts": 73.0,
+     "precision": 0.0410958904109589
+    }
+   }
+  },
+  "58": {
+   "mules": 12.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 43.0,
+     "precision": 0.046511627906976744
+    },
+    "0.01": {
+     "recall": 0.4166666666666667,
+     "flagged_accounts": 79.0,
+     "precision": 0.06329113924050633
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 39.0,
+     "precision": 0.05128205128205128
+    },
+    "0.01": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 77.0,
+     "precision": 0.05194805194805195
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 10.0,
+     "precision": 0.1
+    },
+    "0.005": {
+     "recall": 0.4166666666666667,
+     "flagged_accounts": 41.0,
+     "precision": 0.12195121951219512
+    },
+    "0.01": {
+     "recall": 0.4166666666666667,
+     "flagged_accounts": 82.0,
+     "precision": 0.06097560975609756
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 40.0,
+     "precision": 0.05
+    },
+    "0.01": {
+     "recall": 0.25,
+     "flagged_accounts": 76.0,
+     "precision": 0.039473684210526314
+    }
+   }
+  },
+  "59": {
+   "mules": 13.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.07692307692307693,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.15384615384615385,
+     "flagged_accounts": 40.0,
+     "precision": 0.05
+    },
+    "0.01": {
+     "recall": 0.15384615384615385,
+     "flagged_accounts": 78.0,
+     "precision": 0.02564102564102564
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.07692307692307693,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.23076923076923078,
+     "flagged_accounts": 40.0,
+     "precision": 0.075
+    },
+    "0.01": {
+     "recall": 0.46153846153846156,
+     "flagged_accounts": 75.0,
+     "precision": 0.08
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.15384615384615385,
+     "flagged_accounts": 9.0,
+     "precision": 0.2222222222222222
+    },
+    "0.005": {
+     "recall": 0.23076923076923078,
+     "flagged_accounts": 43.0,
+     "precision": 0.06976744186046512
+    },
+    "0.01": {
+     "recall": 0.38461538461538464,
+     "flagged_accounts": 86.0,
+     "precision": 0.05813953488372093
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.07692307692307693,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.23076923076923078,
+     "flagged_accounts": 40.0,
+     "precision": 0.075
+    },
+    "0.01": {
+     "recall": 0.3076923076923077,
+     "flagged_accounts": 74.0,
+     "precision": 0.05405405405405406
+    }
+   }
+  },
+  "60": {
+   "mules": 9.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.1111111111111111,
+     "flagged_accounts": 39.0,
+     "precision": 0.02564102564102564
+    },
+    "0.01": {
+     "recall": 0.1111111111111111,
+     "flagged_accounts": 76.0,
+     "precision": 0.013157894736842105
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.2222222222222222,
+     "flagged_accounts": 38.0,
+     "precision": 0.05263157894736842
+    },
+    "0.01": {
+     "recall": 0.6666666666666666,
+     "flagged_accounts": 72.0,
+     "precision": 0.08333333333333333
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 42.0,
+     "precision": 0.07142857142857142
+    },
+    "0.01": {
+     "recall": 0.4444444444444444,
+     "flagged_accounts": 82.0,
+     "precision": 0.04878048780487805
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.2222222222222222,
+     "flagged_accounts": 38.0,
+     "precision": 0.05263157894736842
+    },
+    "0.01": {
+     "recall": 0.5555555555555556,
+     "flagged_accounts": 71.0,
+     "precision": 0.07042253521126761
+    }
+   }
+  },
+  "61": {
+   "mules": 14.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 10.0,
+     "precision": 0.1
+    },
+    "0.005": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 42.0,
+     "precision": 0.023809523809523808
+    },
+    "0.01": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 82.0,
+     "precision": 0.012195121951219513
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 10.0,
+     "precision": 0.1
+    },
+    "0.005": {
+     "recall": 0.14285714285714285,
+     "flagged_accounts": 40.0,
+     "precision": 0.05
+    },
+    "0.01": {
+     "recall": 0.35714285714285715,
+     "flagged_accounts": 77.0,
+     "precision": 0.06493506493506493
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 10.0,
+     "precision": 0.1
+    },
+    "0.005": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 45.0,
+     "precision": 0.022222222222222223
+    },
+    "0.01": {
+     "recall": 0.35714285714285715,
+     "flagged_accounts": 89.0,
+     "precision": 0.056179775280898875
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.07142857142857142,
+     "flagged_accounts": 10.0,
+     "precision": 0.1
+    },
+    "0.005": {
+     "recall": 0.14285714285714285,
+     "flagged_accounts": 40.0,
+     "precision": 0.05
+    },
+    "0.01": {
+     "recall": 0.21428571428571427,
+     "flagged_accounts": 77.0,
+     "precision": 0.03896103896103896
+    }
+   }
+  },
+  "62": {
+   "mules": 13.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.0,
+     "flagged_accounts": 36.0,
+     "precision": 0.0
+    },
+    "0.01": {
+     "recall": 0.23076923076923078,
+     "flagged_accounts": 72.0,
+     "precision": 0.041666666666666664
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.15384615384615385,
+     "flagged_accounts": 8.0,
+     "precision": 0.25
+    },
+    "0.005": {
+     "recall": 0.23076923076923078,
+     "flagged_accounts": 34.0,
+     "precision": 0.08823529411764706
+    },
+    "0.01": {
+     "recall": 0.5384615384615384,
+     "flagged_accounts": 73.0,
+     "precision": 0.0958904109589041
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 8.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.3076923076923077,
+     "flagged_accounts": 40.0,
+     "precision": 0.1
+    },
+    "0.01": {
+     "recall": 0.46153846153846156,
+     "flagged_accounts": 81.0,
+     "precision": 0.07407407407407407
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.07692307692307693,
+     "flagged_accounts": 8.0,
+     "precision": 0.125
+    },
+    "0.005": {
+     "recall": 0.23076923076923078,
+     "flagged_accounts": 34.0,
+     "precision": 0.08823529411764706
+    },
+    "0.01": {
+     "recall": 0.46153846153846156,
+     "flagged_accounts": 68.0,
+     "precision": 0.08823529411764706
+    }
+   }
+  },
+  "63": {
+   "mules": 13.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.0,
+     "flagged_accounts": 39.0,
+     "precision": 0.0
+    },
+    "0.01": {
+     "recall": 0.3076923076923077,
+     "flagged_accounts": 78.0,
+     "precision": 0.05128205128205128
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.07692307692307693,
+     "flagged_accounts": 41.0,
+     "precision": 0.024390243902439025
+    },
+    "0.01": {
+     "recall": 0.3076923076923077,
+     "flagged_accounts": 81.0,
+     "precision": 0.04938271604938271
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.07692307692307693,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.23076923076923078,
+     "flagged_accounts": 40.0,
+     "precision": 0.075
+    },
+    "0.01": {
+     "recall": 0.23076923076923078,
+     "flagged_accounts": 83.0,
+     "precision": 0.03614457831325301
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.07692307692307693,
+     "flagged_accounts": 41.0,
+     "precision": 0.024390243902439025
+    },
+    "0.01": {
+     "recall": 0.3076923076923077,
+     "flagged_accounts": 79.0,
+     "precision": 0.05063291139240506
+    }
+   }
+  },
+  "64": {
+   "mules": 12.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 43.0,
+     "precision": 0.046511627906976744
+    },
+    "0.01": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 80.0,
+     "precision": 0.025
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 8.0,
+     "precision": 0.25
+    },
+    "0.005": {
+     "recall": 0.5,
+     "flagged_accounts": 37.0,
+     "precision": 0.16216216216216217
+    },
+    "0.01": {
+     "recall": 0.5833333333333334,
+     "flagged_accounts": 73.0,
+     "precision": 0.0958904109589041
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 9.0,
+     "precision": 0.2222222222222222
+    },
+    "0.005": {
+     "recall": 0.16666666666666666,
+     "flagged_accounts": 42.0,
+     "precision": 0.047619047619047616
+    },
+    "0.01": {
+     "recall": 0.3333333333333333,
+     "flagged_accounts": 81.0,
+     "precision": 0.04938271604938271
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.08333333333333333,
+     "flagged_accounts": 8.0,
+     "precision": 0.125
+    },
+    "0.005": {
+     "recall": 0.5,
+     "flagged_accounts": 37.0,
+     "precision": 0.16216216216216217
+    },
+    "0.01": {
+     "recall": 0.5833333333333334,
+     "flagged_accounts": 72.0,
+     "precision": 0.09722222222222222
+    }
+   }
+  },
+  "65": {
+   "mules": 13.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.0,
+     "flagged_accounts": 41.0,
+     "precision": 0.0
+    },
+    "0.01": {
+     "recall": 0.0,
+     "flagged_accounts": 79.0,
+     "precision": 0.0
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.15384615384615385,
+     "flagged_accounts": 11.0,
+     "precision": 0.18181818181818182
+    },
+    "0.005": {
+     "recall": 0.3076923076923077,
+     "flagged_accounts": 40.0,
+     "precision": 0.1
+    },
+    "0.01": {
+     "recall": 0.38461538461538464,
+     "flagged_accounts": 72.0,
+     "precision": 0.06944444444444445
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 10.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.23076923076923078,
+     "flagged_accounts": 43.0,
+     "precision": 0.06976744186046512
+    },
+    "0.01": {
+     "recall": 0.3076923076923077,
+     "flagged_accounts": 85.0,
+     "precision": 0.047058823529411764
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.15384615384615385,
+     "flagged_accounts": 9.0,
+     "precision": 0.2222222222222222
+    },
+    "0.005": {
+     "recall": 0.3076923076923077,
+     "flagged_accounts": 38.0,
+     "precision": 0.10526315789473684
+    },
+    "0.01": {
+     "recall": 0.38461538461538464,
+     "flagged_accounts": 72.0,
+     "precision": 0.06944444444444445
+    }
+   }
+  },
+  "66": {
+   "mules": 13.0,
+   "behaviour": {
+    "0.001": {
+     "recall": 0.0,
+     "flagged_accounts": 9.0,
+     "precision": 0.0
+    },
+    "0.005": {
+     "recall": 0.15384615384615385,
+     "flagged_accounts": 43.0,
+     "precision": 0.046511627906976744
+    },
+    "0.01": {
+     "recall": 0.15384615384615385,
+     "flagged_accounts": 85.0,
+     "precision": 0.023529411764705882
+    }
+   },
+   "a_fused_gnn": {
+    "0.001": {
+     "recall": 0.07692307692307693,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.38461538461538464,
+     "flagged_accounts": 38.0,
+     "precision": 0.13157894736842105
+    },
+    "0.01": {
+     "recall": 0.46153846153846156,
+     "flagged_accounts": 74.0,
+     "precision": 0.08108108108108109
+    }
+   },
+   "b_rank_average": {
+    "0.001": {
+     "recall": 0.07692307692307693,
+     "flagged_accounts": 10.0,
+     "precision": 0.1
+    },
+    "0.005": {
+     "recall": 0.15384615384615385,
+     "flagged_accounts": 44.0,
+     "precision": 0.045454545454545456
+    },
+    "0.01": {
+     "recall": 0.23076923076923078,
+     "flagged_accounts": 87.0,
+     "precision": 0.034482758620689655
+    }
+   },
+   "fused_no_gnn": {
+    "0.001": {
+     "recall": 0.07692307692307693,
+     "flagged_accounts": 9.0,
+     "precision": 0.1111111111111111
+    },
+    "0.005": {
+     "recall": 0.38461538461538464,
+     "flagged_accounts": 38.0,
+     "precision": 0.13157894736842105
+    },
+    "0.01": {
+     "recall": 0.38461538461538464,
+     "flagged_accounts": 70.0,
+     "precision": 0.07142857142857142
+    }
+   }
+  }
+ }
+}

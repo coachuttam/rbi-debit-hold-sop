@@ -66,7 +66,7 @@ Design and decisions: `docs/DESIGN.md`, `docs/DECISIONS.md` (ADR-001 to ADR-050)
 
 **Capture depends on the police request delay:** 96% at 2–24 h / 80% at 2–72 h (base) / 45% at 72–168 h (`outputs/sensitivity/metrics.json` § assumptions.request_delay_hours).
 
-**Late police request in the demo** (day 7; `outputs/app/requests.json` § SIM-REQ000059 › late (day 7)): naive tracing
+**Late police request in the demo** (day 7; `outputs/app/demo_request.json` § SIM-REQ000059 › late (day 7)): naive tracing
 freezes 16 innocent accounts (₹7.3L) and holds
 25.39× the reported amount. Ours holds ₹44,387 (0.97×)
 and sends 3 innocent accounts to review instead of holding them

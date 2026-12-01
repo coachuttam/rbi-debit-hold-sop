@@ -1,0 +1,1071 @@
+{
+ "request_id": "SIM-REQ000059",
+ "txn_id": "SIM-TXN002738",
+ "reported_amount": 45530.8,
+ "txn_ts": "2022-09-10T06:50:26.600127173",
+ "received_ts": "2022-09-11T08:14:37.145023826",
+ "receipt": {
+  "until": "2022-09-11T08:14:37.145023826",
+  "victim_edge": {
+   "txn_id": "SIM-TXN002738",
+   "src": "SIM-VIC002422",
+   "dst": "SIM-MULE000146",
+   "amount": 45530.8,
+   "ts": "2022-09-10T06:50:26.600127173"
+  },
+  "ours": [
+   {
+    "account_id": "SIM-BEN000055",
+    "scope": "amount",
+    "amount": 17963.28,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000055"
+    ],
+    "confidence": 0.85,
+    "reasons": [
+     "\u20b917,963 of the \u20b96.6L balance traced from complaint SIM-REQ000059 via 2 hops; confidence 0.85.",
+     "Path: SIM-MULE000146 -> SIM-BEN000055."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-BEN000054",
+    "scope": "amount",
+    "amount": 17267.01,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000054"
+    ],
+    "confidence": 0.85,
+    "reasons": [
+     "\u20b917,267 of the \u20b92.3L balance traced from complaint SIM-REQ000059 via 2 hops; confidence 0.85.",
+     "Path: SIM-MULE000146 -> SIM-BEN000054."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-BEN000056",
+    "scope": "amount",
+    "amount": 5829.88,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000056"
+    ],
+    "confidence": 0.85,
+    "reasons": [
+     "\u20b95,830 of the \u20b93.7L balance traced from complaint SIM-REQ000059 via 2 hops; confidence 0.85.",
+     "Path: SIM-MULE000146 -> SIM-BEN000056."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-MULE000146",
+    "scope": "amount",
+    "amount": 4470.63,
+    "trace_path": [
+     "SIM-MULE000146"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "\u20b94,471 of the \u20b938,256 balance traced from complaint SIM-REQ000059 via 1 hop; confidence 1.00.",
+     "Path: SIM-MULE000146."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   }
+  ],
+  "ours_edges": [
+   {
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000054",
+    "amount": 17267.005957283956,
+    "sent": 147757.39
+   },
+   {
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000055",
+    "amount": 17963.283160235558,
+    "sent": 153715.58
+   },
+   {
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000056",
+    "amount": 5829.878201177917,
+    "sent": 49887.49
+   }
+  ],
+  "naive": [
+   {
+    "account_id": "SIM-MULE000146",
+    "scope": "amount",
+    "amount": 38256.14,
+    "trace_path": [
+     "SIM-MULE000146"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b938,256 held, 1 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-BEN000055",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-BEN000055"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 2 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-BEN000054",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-BEN000054"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 2 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-BEN000056",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-BEN000056"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 2 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   }
+  ],
+  "naive_edges": [
+   {
+    "txn_id": "SIM-TXN002738",
+    "src": "SIM-VIC002422",
+    "dst": "SIM-MULE000146",
+    "amount": 45530.8,
+    "ts": "2022-09-10T06:50:26.600127173"
+   },
+   {
+    "txn_id": "SIM-TXN002747",
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000055",
+    "amount": 153715.58,
+    "ts": "2022-09-11T00:33:18.718365526"
+   },
+   {
+    "txn_id": "SIM-TXN002746",
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000054",
+    "amount": 147757.39,
+    "ts": "2022-09-11T00:41:50.190657431"
+   },
+   {
+    "txn_id": "SIM-TXN002748",
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000056",
+    "amount": 49887.49,
+    "ts": "2022-09-11T00:51:20.877167508"
+   }
+  ]
+ },
+ "late": {
+  "until": "2022-09-17T06:50:26.600127173",
+  "victim_edge": {
+   "txn_id": "SIM-TXN002738",
+   "src": "SIM-VIC002422",
+   "dst": "SIM-MULE000146",
+   "amount": 45530.8,
+   "ts": "2022-09-10T06:50:26.600127173"
+  },
+  "ours": [
+   {
+    "account_id": "SIM-LAYER000154",
+    "scope": "amount",
+    "amount": 11895.67,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000054",
+     "SIM-LAYER000153",
+     "SIM-LAYER000154"
+    ],
+    "confidence": 0.6141,
+    "reasons": [
+     "\u20b911,896 of the \u20b91.9L balance traced from complaint SIM-REQ000059 via 4 hops; confidence 0.61.",
+     "Path: SIM-MULE000146 -> SIM-BEN000054 -> SIM-LAYER000153 -> SIM-LAYER000154."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-LAYER000157",
+    "scope": "amount",
+    "amount": 7290.24,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000055",
+     "SIM-LAYER000155",
+     "SIM-LAYER000156",
+     "SIM-LAYER000157"
+    ],
+    "confidence": 0.522,
+    "reasons": [
+     "\u20b97,290 of the \u20b97.6L balance traced from complaint SIM-REQ000059 via 5 hops; confidence 0.52.",
+     "Path: SIM-MULE000146 -> SIM-BEN000055 -> SIM-LAYER000155 -> SIM-LAYER000156 -> SIM-LAYER000157."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-LAYER000158",
+    "scope": "amount",
+    "amount": 5052.15,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000056",
+     "SIM-LAYER000158"
+    ],
+    "confidence": 0.7225,
+    "reasons": [
+     "\u20b95,052 of the \u20b95.2L balance traced from complaint SIM-REQ000059 via 3 hops; confidence 0.72.",
+     "Path: SIM-MULE000146 -> SIM-BEN000056 -> SIM-LAYER000158."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-LAYER000156",
+    "scope": "amount",
+    "amount": 4731.8,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000055",
+     "SIM-LAYER000155",
+     "SIM-LAYER000156"
+    ],
+    "confidence": 0.6141,
+    "reasons": [
+     "\u20b94,732 of the \u20b94.9L balance traced from complaint SIM-REQ000059 via 4 hops; confidence 0.61.",
+     "Path: SIM-MULE000146 -> SIM-BEN000055 -> SIM-LAYER000155 -> SIM-LAYER000156."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-MULE000146",
+    "scope": "amount",
+    "amount": 4470.63,
+    "trace_path": [
+     "SIM-MULE000146"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "\u20b94,471 of the \u20b938,256 balance traced from complaint SIM-REQ000059 via 1 hop; confidence 1.00.",
+     "Path: SIM-MULE000146."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-LAYER000155",
+    "scope": "amount",
+    "amount": 3819.24,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000055",
+     "SIM-LAYER000155"
+    ],
+    "confidence": 0.7225,
+    "reasons": [
+     "\u20b93,819 of the \u20b94.0L balance traced from complaint SIM-REQ000059 via 3 hops; confidence 0.72.",
+     "Path: SIM-MULE000146 -> SIM-BEN000055 -> SIM-LAYER000155."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-BEN000054",
+    "scope": "amount",
+    "amount": 2299.87,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000054"
+    ],
+    "confidence": 0.85,
+    "reasons": [
+     "\u20b92,300 of the \u20b936,079 balance traced from complaint SIM-REQ000059 via 2 hops; confidence 0.85.",
+     "Path: SIM-MULE000146 -> SIM-BEN000054."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-LAYER000153",
+    "scope": "amount",
+    "amount": 2180.8,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000054",
+     "SIM-LAYER000153"
+    ],
+    "confidence": 0.7225,
+    "reasons": [
+     "\u20b92,181 of the \u20b934,355 balance traced from complaint SIM-REQ000059 via 3 hops; confidence 0.72.",
+     "Path: SIM-MULE000146 -> SIM-BEN000054 -> SIM-LAYER000153."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-BEN000055",
+    "scope": "amount",
+    "amount": 2003.39,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000055"
+    ],
+    "confidence": 0.85,
+    "reasons": [
+     "\u20b92,003 of the \u20b92.1L balance traced from complaint SIM-REQ000059 via 2 hops; confidence 0.85.",
+     "Path: SIM-MULE000146 -> SIM-BEN000055."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-BEN000056",
+    "scope": "amount",
+    "amount": 642.86,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000056"
+    ],
+    "confidence": 0.85,
+    "reasons": [
+     "\u20b9643 of the \u20b966,063 balance traced from complaint SIM-REQ000059 via 2 hops; confidence 0.85.",
+     "Path: SIM-MULE000146 -> SIM-BEN000056."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-SHOP000320",
+    "scope": "amount",
+    "amount": 292.32,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000054",
+     "SIM-LAYER000153",
+     "SIM-LAYER000154",
+     "SIM-SHOP000320"
+    ],
+    "confidence": 0.522,
+    "reasons": [
+     "\u20b9292 of the \u20b93.1L balance traced from complaint SIM-REQ000059 via 5 hops; confidence 0.52.",
+     "Path: SIM-MULE000146 -> SIM-BEN000054 -> SIM-LAYER000153 -> SIM-LAYER000154 -> SIM-SHOP000320.",
+     "Likely innocent - review before holding: account open 2.3 years, credits on 10 days before the traced money, traced funds are 0% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP000346",
+    "scope": "amount",
+    "amount": 222.72,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000054",
+     "SIM-LAYER000153",
+     "SIM-LAYER000154",
+     "SIM-SHOP000346"
+    ],
+    "confidence": 0.522,
+    "reasons": [
+     "\u20b9223 of the \u20b995,786 balance traced from complaint SIM-REQ000059 via 5 hops; confidence 0.52.",
+     "Path: SIM-MULE000146 -> SIM-BEN000054 -> SIM-LAYER000153 -> SIM-LAYER000154 -> SIM-SHOP000346.",
+     "Likely innocent - review before holding: account open 2.9 years, credits on 10 days before the traced money, traced funds are 0% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP000912",
+    "scope": "amount",
+    "amount": 162.08,
+    "trace_path": [
+     "SIM-MULE000146",
+     "SIM-BEN000054",
+     "SIM-LAYER000153",
+     "SIM-LAYER000154",
+     "SIM-SHOP000912"
+    ],
+    "confidence": 0.522,
+    "reasons": [
+     "\u20b9162 of the \u20b91.7L balance traced from complaint SIM-REQ000059 via 5 hops; confidence 0.52.",
+     "Path: SIM-MULE000146 -> SIM-BEN000054 -> SIM-LAYER000153 -> SIM-LAYER000154 -> SIM-SHOP000912.",
+     "Likely innocent - review before holding: account open 7.5 years, credits on 9 days before the traced money, traced funds are 0% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   }
+  ],
+  "ours_edges": [
+   {
+    "src": "SIM-BEN000054",
+    "dst": "SIM-LAYER000153",
+    "amount": 14967.131462441028,
+    "sent": 234798.25
+   },
+   {
+    "src": "SIM-BEN000055",
+    "dst": "SIM-LAYER000155",
+    "amount": 15959.896673713441,
+    "sent": 1652175.9
+   },
+   {
+    "src": "SIM-BEN000056",
+    "dst": "SIM-LAYER000158",
+    "amount": 5187.016283550573,
+    "sent": 533040.22
+   },
+   {
+    "src": "SIM-LAYER000153",
+    "dst": "SIM-LAYER000154",
+    "amount": 12786.327896264063,
+    "sent": 201428.54
+   },
+   {
+    "src": "SIM-LAYER000154",
+    "dst": "SIM-SHOP000320",
+    "amount": 292.31651865562566,
+    "sent": 4628.89
+   },
+   {
+    "src": "SIM-LAYER000154",
+    "dst": "SIM-SHOP000346",
+    "amount": 222.71840005475912,
+    "sent": 3526.79
+   },
+   {
+    "src": "SIM-LAYER000154",
+    "dst": "SIM-SHOP000912",
+    "amount": 162.07627925806187,
+    "sent": 2566.51
+   },
+   {
+    "src": "SIM-LAYER000155",
+    "dst": "SIM-LAYER000156",
+    "amount": 12140.657255666943,
+    "sent": 1257285.0
+   },
+   {
+    "src": "SIM-LAYER000156",
+    "dst": "SIM-LAYER000157",
+    "amount": 7408.862181168579,
+    "sent": 767560.99
+   },
+   {
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000054",
+    "amount": 17267.005957283956,
+    "sent": 147757.39
+   },
+   {
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000055",
+    "amount": 17963.283160235558,
+    "sent": 153715.58
+   },
+   {
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000056",
+    "amount": 5829.878201177917,
+    "sent": 49887.49
+   }
+  ],
+  "naive": [
+   {
+    "account_id": "SIM-MULE000146",
+    "scope": "amount",
+    "amount": 38256.14,
+    "trace_path": [
+     "SIM-MULE000146"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b938,256 held, 1 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-BEN000055",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-BEN000055"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 2 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-BEN000054",
+    "scope": "amount",
+    "amount": 36079.49,
+    "trace_path": [
+     "SIM-BEN000054"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b936,079 held, 2 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-BEN000056",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-BEN000056"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 2 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-LAYER000158",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-LAYER000158"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 3 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-SHOP001239",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP001239"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 4 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 4.8 years, credits on 10 days before the traced money, traced funds are 3% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP000815",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP000815"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 4 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 9.1 years, credits on 11 days before the traced money, traced funds are 2% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP000456",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP000456"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 4 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 6.6 years, credits on 10 days before the traced money, traced funds are 2% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP001197",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP001197"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 4 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 6.6 years, credits on 9 days before the traced money, traced funds are 6% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP001149",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP001149"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 4 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 8.2 years, credits on 10 days before the traced money, traced funds are 2% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-LAYER000153",
+    "scope": "amount",
+    "amount": 34355.14,
+    "trace_path": [
+     "SIM-LAYER000153"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b934,355 held, 3 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-LAYER000154",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-LAYER000154"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 4 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-SHOP000912",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP000912"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 5 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 7.5 years, credits on 9 days before the traced money, traced funds are 2% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP000101",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP000101"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 5 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 10.0 years, credits on 8 days before the traced money, traced funds are 1% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP000320",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP000320"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 5 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 2.3 years, credits on 10 days before the traced money, traced funds are 5% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP001718",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP001718"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 5 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 3.3 years, credits on 8 days before the traced money, traced funds are 2% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP000346",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP000346"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 5 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 2.9 years, credits on 10 days before the traced money, traced funds are 4% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP000293",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP000293"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 5 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 10.0 years, credits on 9 days before the traced money, traced funds are 1% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-LAYER000155",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-LAYER000155"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 3 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-LAYER000156",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-LAYER000156"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 4 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-LAYER000157",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-LAYER000157"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 5 hops from complaint SIM-REQ000059."
+    ],
+    "likely_innocent": false,
+    "innocent": false
+   },
+   {
+    "account_id": "SIM-SHOP001000",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP001000"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 6 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 7.3 years, credits on 8 days before the traced money, traced funds are 2% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP000260",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP000260"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 6 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 7.4 years, credits on 8 days before the traced money, traced funds are 2% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP000224",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP000224"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 6 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 9.8 years, credits on 8 days before the traced money, traced funds are 4% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP001182",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP001182"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 6 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 9.8 years, credits on 9 days before the traced money, traced funds are 3% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   },
+   {
+    "account_id": "SIM-SHOP000514",
+    "scope": "amount",
+    "amount": 45530.8,
+    "trace_path": [
+     "SIM-SHOP000514"
+    ],
+    "confidence": 1.0,
+    "reasons": [
+     "Naive baseline: \u20b945,531 held, 6 hops from complaint SIM-REQ000059.",
+     "Likely innocent - review before holding: account open 6.6 years, credits on 8 days before the traced money, traced funds are 3% of its credits."
+    ],
+    "likely_innocent": true,
+    "innocent": true
+   }
+  ],
+  "naive_edges": [
+   {
+    "txn_id": "SIM-TXN002738",
+    "src": "SIM-VIC002422",
+    "dst": "SIM-MULE000146",
+    "amount": 45530.8,
+    "ts": "2022-09-10T06:50:26.600127173"
+   },
+   {
+    "txn_id": "SIM-TXN002747",
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000055",
+    "amount": 153715.58,
+    "ts": "2022-09-11T00:33:18.718365526"
+   },
+   {
+    "txn_id": "SIM-TXN002746",
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000054",
+    "amount": 147757.39,
+    "ts": "2022-09-11T00:41:50.190657431"
+   },
+   {
+    "txn_id": "SIM-TXN002748",
+    "src": "SIM-MULE000146",
+    "dst": "SIM-BEN000056",
+    "amount": 49887.49,
+    "ts": "2022-09-11T00:51:20.877167508"
+   },
+   {
+    "txn_id": "SIM-TXN127654",
+    "src": "SIM-BEN000056",
+    "dst": "SIM-LAYER000158",
+    "amount": 533040.22,
+    "ts": "2022-09-15T09:40:58.942526110"
+   },
+   {
+    "txn_id": "SIM-TXN127655",
+    "src": "SIM-LAYER000158",
+    "dst": "SIM-SHOP001239",
+    "amount": 3117.2,
+    "ts": "2022-09-15T17:39:07.463619303"
+   },
+   {
+    "txn_id": "SIM-TXN127656",
+    "src": "SIM-LAYER000158",
+    "dst": "SIM-SHOP000815",
+    "amount": 1855.1,
+    "ts": "2022-09-16T04:18:28.649168408"
+   },
+   {
+    "txn_id": "SIM-TXN127657",
+    "src": "SIM-LAYER000158",
+    "dst": "SIM-SHOP000456",
+    "amount": 2239.14,
+    "ts": "2022-09-16T05:51:20.659270084"
+   },
+   {
+    "txn_id": "SIM-TXN127658",
+    "src": "SIM-LAYER000158",
+    "dst": "SIM-SHOP001197",
+    "amount": 3805.76,
+    "ts": "2022-09-16T07:50:24.150124849"
+   },
+   {
+    "txn_id": "SIM-TXN127659",
+    "src": "SIM-LAYER000158",
+    "dst": "SIM-SHOP001149",
+    "amount": 2864.48,
+    "ts": "2022-09-16T16:34:52.663098645"
+   },
+   {
+    "txn_id": "SIM-TXN127638",
+    "src": "SIM-BEN000054",
+    "dst": "SIM-LAYER000153",
+    "amount": 234798.25,
+    "ts": "2022-09-15T10:42:23.508760421"
+   },
+   {
+    "txn_id": "SIM-TXN127639",
+    "src": "SIM-LAYER000153",
+    "dst": "SIM-LAYER000154",
+    "amount": 201428.54,
+    "ts": "2022-09-15T17:45:45.327610270"
+   },
+   {
+    "txn_id": "SIM-TXN127640",
+    "src": "SIM-LAYER000154",
+    "dst": "SIM-SHOP000912",
+    "amount": 2566.51,
+    "ts": "2022-09-16T01:52:25.389835253"
+   },
+   {
+    "txn_id": "SIM-TXN127641",
+    "src": "SIM-LAYER000154",
+    "dst": "SIM-SHOP000101",
+    "amount": 722.29,
+    "ts": "2022-09-16T11:15:59.961094515"
+   },
+   {
+    "txn_id": "SIM-TXN127642",
+    "src": "SIM-LAYER000154",
+    "dst": "SIM-SHOP000320",
+    "amount": 4628.89,
+    "ts": "2022-09-16T12:37:12.371290051"
+   },
+   {
+    "txn_id": "SIM-TXN127643",
+    "src": "SIM-LAYER000154",
+    "dst": "SIM-SHOP001718",
+    "amount": 1574.86,
+    "ts": "2022-09-16T16:24:14.875373140"
+   },
+   {
+    "txn_id": "SIM-TXN127644",
+    "src": "SIM-LAYER000154",
+    "dst": "SIM-SHOP000346",
+    "amount": 3526.79,
+    "ts": "2022-09-16T20:28:05.650105016"
+   },
+   {
+    "txn_id": "SIM-TXN127645",
+    "src": "SIM-LAYER000154",
+    "dst": "SIM-SHOP000293",
+    "amount": 1084.35,
+    "ts": "2022-09-17T06:44:07.246631050"
+   },
+   {
+    "txn_id": "SIM-TXN127646",
+    "src": "SIM-BEN000055",
+    "dst": "SIM-LAYER000155",
+    "amount": 1652175.9,
+    "ts": "2022-09-15T06:12:43.581890683"
+   },
+   {
+    "txn_id": "SIM-TXN127647",
+    "src": "SIM-LAYER000155",
+    "dst": "SIM-LAYER000156",
+    "amount": 1257285.0,
+    "ts": "2022-09-15T11:24:14.122725839"
+   },
+   {
+    "txn_id": "SIM-TXN127648",
+    "src": "SIM-LAYER000156",
+    "dst": "SIM-LAYER000157",
+    "amount": 767560.99,
+    "ts": "2022-09-15T13:14:10.659762159"
+   },
+   {
+    "txn_id": "SIM-TXN127649",
+    "src": "SIM-LAYER000157",
+    "dst": "SIM-SHOP001000",
+    "amount": 1216.99,
+    "ts": "2022-09-16T01:34:54.269047256"
+   },
+   {
+    "txn_id": "SIM-TXN127650",
+    "src": "SIM-LAYER000157",
+    "dst": "SIM-SHOP000260",
+    "amount": 1858.88,
+    "ts": "2022-09-16T07:59:27.275171336"
+   },
+   {
+    "txn_id": "SIM-TXN127651",
+    "src": "SIM-LAYER000157",
+    "dst": "SIM-SHOP000224",
+    "amount": 4210.3,
+    "ts": "2022-09-16T11:36:21.403894966"
+   },
+   {
+    "txn_id": "SIM-TXN127652",
+    "src": "SIM-LAYER000157",
+    "dst": "SIM-SHOP001182",
+    "amount": 2382.07,
+    "ts": "2022-09-16T14:52:55.854203527"
+   },
+   {
+    "txn_id": "SIM-TXN127653",
+    "src": "SIM-LAYER000157",
+    "dst": "SIM-SHOP000514",
+    "amount": 2645.98,
+    "ts": "2022-09-16T17:50:15.805516"
+   }
+  ]
+ }
+}

@@ -27,6 +27,7 @@ class Src:
 
     out: Path
     used: list[str] = field(default_factory=list)
+    read: set[str] = field(default_factory=set)  # every output file a number came from
 
     def cite(self, file: str, part: str) -> str:
         ref = f"`outputs/{file}` § {part}"
@@ -34,9 +35,11 @@ class Src:
         return ref
 
     def json(self, file: str) -> Any:
+        self.read.add(file)
         return json.loads((self.out / file).read_text())
 
     def text(self, file: str) -> str:
+        self.read.add(file)
         return (self.out / file).read_text()
 
     def block(self, file: str, heading: str) -> str:
@@ -177,10 +180,11 @@ def numbers(s: Src) -> dict[str, Any]:
         "injections": f"{sum(i['passed'] for i in inj)} / {len(inj)}",
     }
     meta = s.json("app/meta.json")
-    req = {r["request_id"]: r for r in s.json("app/requests.json")}[meta["demo"]["late_request_id"]]
+    req = s.json("app/demo_request.json")
+    assert req["request_id"] == meta["demo"]["late_request_id"]
     ours, nv = totals(req["late"]["ours"]), totals(req["late"]["naive"], review_step=False)
     n["demo"] = {
-        "cite": s.cite("app/requests.json", f"{req['request_id']} › late (day "
+        "cite": s.cite("app/demo_request.json", f"{req['request_id']} › late (day "
                        f"{meta['demo']['late_days']})"),  # fmt: skip
         "days": meta["demo"]["late_days"],
         "naive_innocent": f"{nv['innocent_accounts']:.0f}", "naive_inr": inr(nv["innocent_inr"]),
