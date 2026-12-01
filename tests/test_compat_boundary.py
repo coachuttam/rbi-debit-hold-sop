@@ -6,7 +6,10 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-BRIDGE = ROOT / "src/mule_sop/_compat/pipeline.py"
+BRIDGES = {  # the only aml-pipeline importers: pipeline code, and the app's UI widgets (ADR-047)
+    ROOT / "src/mule_sop/_compat/pipeline.py",
+    ROOT / "src/mule_sop/_compat/ui.py",
+}
 PIPELINE_IMPORT = re.compile(r"^\s*(from|import)\s+src(\.|\s|$)", re.MULTILINE)
 
 
@@ -15,7 +18,8 @@ def python_files() -> list[Path]:
 
 
 def test_only_bridge_imports_pipeline() -> None:
-    offenders = [p for p in python_files() if p != BRIDGE and PIPELINE_IMPORT.search(p.read_text())]
+    files = [p for p in python_files() if p not in BRIDGES]
+    offenders = [p for p in files if PIPELINE_IMPORT.search(p.read_text())]
     assert offenders == []
 
 
