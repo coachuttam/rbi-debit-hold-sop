@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 import pandas as pd
 
+from mule_sop.app.data import MASKED
 from mule_sop.config import Settings
 from mule_sop.schemas import HoldProposal, Label
 from mule_sop.tracing.hold import hold_proposals, hold_scope, load_tracing_params, naive_holds
@@ -58,12 +59,16 @@ def trace_request(
     reach = naive_trace(ledger, txn, until, p.baseline.max_hops)
     naive = naive_holds(reach, ledger, reported, request_id, until, opened, p)
     ours_paths = {(a, b) for h in ours for a, b in zip(h.trace_path, h.trace_path[1:])}  # noqa: B905
+    traced_in = {a: s.received for a, s in result.accounts.items()}
     start = ledger.position[txn]
     return {
         "until": _iso(until),
         "victim_edge": _edge(ledger, start),
         "ours": _holds(ours, labels),
-        "ours_edges": [{"src": a, "dst": b} for a, b in sorted(ours_paths)],
+        "ours_edges": [
+            {"src": a, "dst": b, "amount": float(traced_in.get(b, 0.0))}
+            for a, b in sorted(ours_paths)
+        ],  # traced money that reached b
         "naive": _holds(naive, labels),
         "naive_edges": [_edge(ledger, row) for _, row in reach.values()],
     }
@@ -93,31 +98,74 @@ def case_record(sim: Any, case: Any, opened: dict[str, Any]) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def demo_picks(
-    cases: list[dict[str, Any]], requests: list[dict[str, Any]], str_dir: Path
-) -> dict[str, Any]:
-    """The scripted demo's case and late request, chosen by rule (ADR-047)."""
+def _demo_candidates(
+    cases: list[dict[str, Any]], str_dir: Path
+) -> list[tuple[dict[str, Any], int, int]]:
+    """Referred police cases on new accounts with a pre-generated STR on file:
+    (case, hops from the victim to the case's account, flagged LLM sentences)."""
     by_id = {c["case_id"]: c for c in cases}
-    case_pick = None
+    out = []
     for path in sorted(str_dir.glob("*_referral.json")):
         ref = json.loads(path.read_text())
         c = by_id.get(ref["case_id"])
-        if (
+        if not (
             c is not None and c["account_id"] == ref["account_id"] and c["flow"] == "police"
             and c["account_age_days"] is not None and c["account_age_days"] < NEW_ACCOUNT_DAYS
             and "referral" in c["times"]
         ):  # fmt: skip
-            case_pick = c["case_id"]
-            break
+            continue
+        hops = min(len(s.get("trace_path", [])) for s in c["sources"] if s.get("kind") == "police")
+        ckpt = str_dir / "checkpoints" / f"{c['case_id']}.json"
+        checks = json.loads(ckpt.read_text())["draft"]["checks"] if ckpt.exists() else []
+        out.append((c, hops, sum(bool(k["problems"]) for k in checks)))
+    return out
+
+
+def demo_picks(
+    cases: list[dict[str, Any]], requests: list[dict[str, Any]], str_dir: Path
+) -> dict[str, Any]:
+    """The scripted demo's case and late request, chosen by fixed rules (ADR-047).
+
+    Case: a referred police case on a new account with an STR on file, preferring money
+    that moved 2-3 hops before reaching the account, then exactly one flagged LLM sentence
+    (so the demo shows a CHECK), then the lowest case id. If no case moved 2-3 hops, the
+    first candidate is used and the demo says the money was still in the first account.
+    """
+    found = _demo_candidates(cases, str_dir)
+
+    def rank(item: tuple[dict[str, Any], int, int]) -> tuple[int, int, str]:
+        c, hops, flagged = item
+        return (0 if 2 <= hops <= 3 else 1, 0 if flagged == 1 else 1, c["case_id"])
+
+    best = min(found, key=rank) if found else None
     late = None
-    best = -1
+    most = -1
     for r in requests:
         ours, naive = r["late"]["ours"], r["late"]["naive"]
         unflagged = [h for h in ours if h["innocent"] and not h["likely_innocent"]]
         n = sum(h["innocent"] for h in naive)
-        if not unflagged and n > best:
-            late, best = r["request_id"], n
-    return {"case_id": case_pick, "late_request_id": late, "late_days": LATE_DAYS}
+        if not unflagged and n > most:
+            late, most = r["request_id"], n
+    return {
+        "case_id": best[0]["case_id"] if best else None,
+        "case_hops": best[1] if best else None,
+        "moved_2_3_hops": bool(best and 2 <= best[1] <= 3),
+        "flagged_sentences": best[2] if best else None,
+        "late_request_id": late, "late_days": LATE_DAYS,
+    }  # fmt: skip
+
+
+def display_ids(texts: list[str]) -> dict[str, str]:
+    """Neutral display ids (ACC-nnnn) for every account except victims and shops.
+
+    Display only: mule, beneficiary, layer and other simulated account ids reveal the
+    simulation's labels, so the app shows a shuffled neutral id instead (fixed seed).
+    """
+    import random
+
+    found = sorted({m for t in texts for m in MASKED.findall(t)})
+    random.Random(0).shuffle(found)
+    return {acc: f"ACC-{i + 1:04d}" for i, acc in enumerate(found)}
 
 
 def main() -> None:
@@ -145,12 +193,15 @@ def main() -> None:
             "late": trace_request(req, late, sim.ledger, opened, labels, scope),
         })  # fmt: skip
     summary = {k: v for k, v in metrics(sim, end).items() if not isinstance(v, dict)}
+    str_dir = Path(settings.output_dir) / "str"
+    str_texts = [f.read_text() for f in [*str_dir.glob("*.*"), *str_dir.glob("checkpoints/*")]]
     meta = {
         "seed": SEED, "start": cfg["start"], "horizon_days": cfg["horizon_days"],
         "audit_path": str(out / f"audit_seed{SEED}.sqlite"),
         "generated": datetime.now().isoformat(timespec="seconds"),
         "summary": summary,
         "demo": demo_picks(cases, requests, Path(settings.output_dir) / "str"),
+        "display_ids": display_ids([json.dumps(cases), json.dumps(requests), *str_texts]),
     }  # fmt: skip
     (out / "cases.json").write_text(json.dumps(cases, default=str))
     (out / "requests.json").write_text(json.dumps(requests, default=str))

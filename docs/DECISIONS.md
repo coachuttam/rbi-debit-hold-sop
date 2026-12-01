@@ -640,6 +640,26 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Tests:** `tests/app/` covers the bundle round trip and the missing-bundle hint, section extraction, the source guard, verbatim evidence, STR files, totals, and the demo-pick rule. It also renders every page and every demo step from a fixture bundle with `AppTest` (no exception, banner present).
 - **Maker-checker sandbox** (checked with `AppTest` on the real bundle): the maker approving → refused (R2); a checker at `officer` → refused (below `senior_officer`); `senior_officer` → hold placed.
 
+**Visual-review fixes (owner, 1 Dec 2026):**
+- **Demo 9:**
+  - A generated headline (from the totals) sits above the cards.
+  - The naive card reads "N frozen — no review step". Naive tracing has no review step, so its graph and table show no review marks.
+- **Graphs:** the app's own `app/graph.py` replaces aml-pipeline's `build_figure`, which can't colour single accounts or label amounts. `_compat/ui.py` now reuses only `kpi_card`, `badge` and `show_table`.
+  - Layout: accounts are laid out left to right by hops from the victim, with staggered columns and two-line labels above each node.
+  - Labels: only the victim, the receiving mule, innocent accounts and the case's account. Small graphs (8 or fewer accounts) label everything held; all others show on hover.
+  - Colours: innocent accounts held are yellow in both graphs, with a legend.
+  - Amounts: shown on the victim edge, and on every edge in small graphs.
+  - In the late comparison, the two graphs stack at full width.
+- **Neutral display ids:** every simulated account except victims (VIC) and shops (SHOP) shows as ACC-nnnn on every page (tables, text, graphs, notices, referral and STR). The ids are shuffled with a fixed seed in `prepare` (`meta.display_ids`). This is display only; the data is unchanged. Demo 1 reads "A {age}-day-old account receives money from a reported fraud".
+- **Demo case rule** (fixed, in `prepare`): among referred police cases on new accounts with an STR on file, prefer money that moved 2-3 hops before reaching the account, then exactly one flagged LLM sentence, then the lowest case id.
+  - The pick is now CASE000016: 25 days old, 2 hops, with one flagged sentence shown with its CHECK reason.
+  - If no case matched, the demo would say "Money still in the first account, so the hold is placed here."
+- **Notice:** rendered as an SMS bubble or a letter. The phone placeholder is replaced with "+91 00000 00000 (demo number)". The missing full stop after the reason was fixed in `render_notice` itself.
+- **Demo 5:** both outcomes are pre-rendered (maker self-approval refused with R2; senior officer approves), with the sandbox below.
+- **Citations:** each [Fnn] shows its fact on hover.
+- **Toolbar:** `.streamlit/config.toml` sets `client.toolbarMode = "minimal"`, so there is no Deploy button, and turns usage stats off.
+- **Re-measured:** all pages plus 9 demo steps in 1.9 s, peak 183 MB RSS.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

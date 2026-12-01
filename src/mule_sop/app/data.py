@@ -7,13 +7,19 @@ never typed by hand.
 
 from __future__ import annotations
 
+import hashlib
+import html
 import json
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 BANNER = "Prototype · synthetic data only"
 EXTERNAL_SCORE = "External score (simulated — stands in for MuleHunter or similar)"
+DEMO_PHONE = "+91 00000 00000 (demo number)"  # replaces the bank config's phone placeholder
+MASKED = re.compile(r"\bSIM-(?!VIC|SHOP|REQ|TXN)[A-Z]+\d+\b")  # shown as ACC-nnnn
+CITATION = re.compile(r"\[(F\d+)\]")
 LIVE_LLM_WARNING = (
     "Generating live loads the local fine-tuned model through Ollama (about 5 GB of RAM). "
     "On an 8 GB laptop close other apps first; generation takes a few minutes."
@@ -44,10 +50,34 @@ class BundleMissing(FileNotFoundError):
 
 
 @dataclass
+class Display:
+    """Display-only neutral account ids (ADR-047): mule/beneficiary/layer ids would reveal
+    the simulation's labels. Victims (VIC) and shops (SHOP) keep their ids."""
+
+    ids: dict[str, str] = field(default_factory=dict)
+
+    def acc(self, account_id: str) -> str:
+        if not MASKED.fullmatch(account_id):
+            return account_id
+        if account_id in self.ids:
+            return self.ids[account_id]
+        return "ACC-x" + hashlib.sha1(account_id.encode()).hexdigest()[:4]  # not in the bundle
+
+    def text(self, value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        return MASKED.sub(lambda m: self.acc(m.group(0)), value)
+
+
+@dataclass
 class Bundle:
     cases: list[dict[str, Any]]
     requests: list[dict[str, Any]]
     meta: dict[str, Any]
+
+    @property
+    def display(self) -> Display:
+        return Display(self.meta.get("display_ids", {}))
 
     def case(self, case_id: str) -> dict[str, Any]:
         return next(c for c in self.cases if c["case_id"] == case_id)
@@ -140,3 +170,48 @@ def totals(holds: list[dict[str, Any]]) -> dict[str, float]:
         "innocent_inr": float(sum(h["amount"] for h in innocent)),
         "total_inr": float(sum(h["amount"] for h in holds)),
     }
+
+
+def late_headline(ours: dict[str, float], naive: dict[str, float], days: int) -> str:
+    """Demo 9's one-sentence contrast, generated from the totals."""
+    from mule_sop.tracing.hold import inr
+
+    n_inn, o_inn = int(naive["innocent_accounts"]), int(ours["innocent_accounts"])
+    naive_part = (
+        f"{days} days after the victim paid, naive tracing freezes "
+        f"{inr(naive['innocent_inr'])} on {n_inn} innocent account{'s' * (n_inn != 1)} "
+        "with no review step"
+    )
+    if o_inn == 0:
+        ours_part = f"ours holds {inr(ours['total_inr'])} and no innocent account"
+    else:
+        sent = int(ours["innocent_flagged"])
+        who = f"all {o_inn}" if sent == o_inn else f"{sent} of {o_inn}"
+        ours_part = (
+            f"ours proposes {inr(ours['total_inr'])} on {int(ours['accounts'])} accounts and "
+            f"sends {who} innocent account{'s' * (o_inn != 1)} to review before any hold"
+        )
+    return f"{naive_part}; {ours_part}."
+
+
+def fact_texts(facts_section: list[str]) -> dict[str, str]:
+    """F-id -> the fact's text, from the draft's template facts section."""
+    out = {}
+    for fact in facts_section:
+        ids = CITATION.findall(fact)
+        if ids:
+            out[ids[-1]] = CITATION.sub("", fact).strip()
+    return out
+
+
+def cite_html(sentence: str, facts: dict[str, str]) -> str:
+    """The sentence as HTML with each [Fnn] citation showing its fact on hover."""
+
+    def tag(fid: str) -> str:
+        fact = html.escape(facts.get(fid, "fact not found"), quote=True)
+        return (f'<span title="{fact}" style="text-decoration:underline dotted;cursor:help;">'
+                f"[{fid}]</span>")  # fmt: skip
+
+    parts = CITATION.split(sentence)  # text, id, text, id, ...
+    out = [tag(part) if i % 2 else html.escape(part) for i, part in enumerate(parts)]
+    return "".join(out)

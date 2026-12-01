@@ -4,29 +4,35 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
 import streamlit as st
 
 from mule_sop.app.data import (
     BANNER,
+    DEMO_PHONE,
     EXTERNAL_SCORE,
     LIVE_LLM_WARNING,
     Bundle,
     BundleMissing,
+    Display,
+    cite_html,
     evidence,
+    fact_texts,
+    late_headline,
     load_bundle,
     safe_source,
     str_cases,
     str_files,
     totals,
 )
+from mule_sop.app.graph import flow_figure
 from mule_sop.config import Settings, load_yaml
 from mule_sop.tracing.hold import inr
 
 try:  # aml-pipeline's widgets via _compat (ADR-001); plain Streamlit if it isn't linked
-    from mule_sop._compat.ui import CITATIONS, Edge, badge, build_figure, kpi_card, show_table
+    from mule_sop._compat.ui import badge, kpi_card, show_table
 
     REUSED = True
 except ImportError:  # pragma: no cover - depends on the local link
@@ -63,7 +69,13 @@ def banner() -> None:
     )
 
 
+def d() -> Display:
+    """Display-only neutral account ids (ACC-nnnn) for every page."""
+    return get_bundle().display
+
+
 def card(label: str, value: str, sub: str = "") -> None:
+    value, sub = d().text(value), d().text(sub)
     if REUSED:
         kpi_card(label, value, sub)
     else:
@@ -77,10 +89,17 @@ def pill(text: str, colour: str) -> str:
 
 
 def table(frame: pd.DataFrame) -> None:
+    frame = frame.copy()
+    for col in frame.columns:  # text columns may be object or pandas' string dtype
+        frame[col] = frame[col].map(d().text)
     if REUSED:
         show_table(frame)
     else:
         st.dataframe(frame, hide_index=True)
+
+
+def md(text: str, **kwargs: Any) -> None:
+    st.markdown(d().text(text), **kwargs)
 
 
 def when(value: str | None) -> str:
@@ -131,42 +150,16 @@ def next_deadline(case: dict[str, Any], now: datetime) -> str:
 
 
 # -- trace graph ----------------------------------------------------------------------------
-def trace_figure(view: dict[str, Any], which: str, key_accounts: list[str]) -> Any:
-    """Victim credit (red), our traced path (orange), naive reach (grey)."""
-    victim = view["victim_edge"]
-    ours = {(e["src"], e["dst"]) for e in view["ours_edges"]}
-    pairs: dict[tuple[str, str], str] = {(victim["src"], victim["dst"]): "victim"}
-    for a, b in ours:
-        pairs.setdefault((a, b), "ours")
-    if which == "naive":
-        for e in view["naive_edges"]:
-            pairs.setdefault(
-                (e["src"], e["dst"]), "ours" if (e["src"], e["dst"]) in ours else "naive"
-            )
-    if not REUSED:
-        return None
-    edges = [
-        Edge(a, b, i, kind == "victim", kind == "ours", f"{a} → {b} ({kind})")
-        for i, ((a, b), kind) in enumerate(pairs.items())
-    ]
-    fig = build_figure(edges, CITATIONS, key_accounts)
-    fig.update_layout(height=380)
-    return fig
 
 
-def show_graph(view: dict[str, Any], which: str, key_accounts: list[str], key: str) -> None:
-    fig = trace_figure(view, which, key_accounts)
-    if fig is None:
-        st.caption("Graph needs aml-pipeline's ui_graph (not linked).")
-        return
-    st.plotly_chart(fig, key=key)
-    st.caption("Red: victim's credit · orange: our proportional trace · grey: reached only by "
-               "naive tracing. Labels: accounts held.")  # fmt: skip
+def show_graph(view: dict[str, Any], which: str, key: str, accounts: tuple[str, ...] = ()) -> None:
+    fig = flow_figure(view, which, d(), accounts)
+    st.plotly_chart(fig, key=key, config={"displayModeBar": False})
 
 
 # -- maker-checker sandbox ------------------------------------------------------------------
-def approval_sandbox(case: dict[str, Any], key: str) -> None:
-    """Approve/reject on a throwaway engine copy; the engine enforces R2/R3 (ADR-039)."""
+def decide(case: dict[str, Any], checker: str, level: str, action: str) -> tuple[bool, str]:
+    """One decision on a throwaway engine copy; the engine enforces R2/R3 (ADR-039)."""
     from mule_sop.workflow.audit import AuditStore
     from mule_sop.workflow.calendar import ManualClock
     from mule_sop.workflow.engine import SopEngine, SopError
@@ -174,16 +167,42 @@ def approval_sandbox(case: dict[str, Any], key: str) -> None:
 
     policy = load_policy(Settings().policy_file)
     staff = load_yaml(Path("configs/workflow_sim.yaml"))["staff"]
-    sources = case["sources"]
-    if not sources:
+    src = case["sources"][0]
+    source_id = src.get("request_id") or src.get("alert_id")
+    start = datetime.fromisoformat(case["times"].get("hold") or str(get_bundle().meta["start"]))
+    e = SopEngine(policy, ManualClock(start), AuditStore(), lambda a, t: float(src["amount"]))
+    c = e.flag(case["account_id"], case["flow"], source_id, "system", {})
+    e.propose(c.case_id, staff["maker"], float(src["amount"]), source_id, src["reasons"])
+    try:
+        if action == "reject":
+            e.reject(c.case_id, source_id, checker, "rejected in the demo")
+            return True, f"Rejected by {checker}; state {e.case(c.case_id).state}."
+        placed = e.approve(c.case_id, source_id, checker, level)
+        return True, (f"Approved by {checker} ({level}): {inr(placed)} held; "
+                      f"state {e.case(c.case_id).state}.")  # fmt: skip
+    except SopError as err:
+        return False, f"Refused by the SOP engine: {err}"
+
+
+def show_outcome(ok: bool, message: str) -> None:
+    (st.success if ok else st.error)(message)
+
+
+def approval_sandbox(case: dict[str, Any], key: str) -> None:
+    """Approve/reject interactively on a throwaway engine copy."""
+    from mule_sop.workflow.policy import load_policy
+
+    policy = load_policy(Settings().policy_file)
+    staff = load_yaml(Path("configs/workflow_sim.yaml"))["staff"]
+    if not case["sources"]:
         st.info("No proposal recorded for this case.")
         return
-    src = sources[0]
+    src = case["sources"][0]
     source_id = src.get("request_id") or src.get("alert_id")
-    flagged = any("likely innocent" in r.lower() or "review" in r.lower() for r in src["reasons"])
-    st.markdown(f"Proposal **{inr(src['amount'])}** on `{case['account_id']}` from `{source_id}`, "
-                f"maker `{staff['maker']}`." + (" " + pill("likely innocent: review", REVIEW)
-                if flagged else ""), unsafe_allow_html=True)  # fmt: skip
+    flagged = any("likely innocent" in r.lower() for r in src["reasons"])
+    md(f"Proposal **{inr(src['amount'])}** on `{case['account_id']}` from `{source_id}`, "
+       f"maker `{staff['maker']}`." + (" " + pill("likely innocent: review", REVIEW)
+       if flagged else ""), unsafe_allow_html=True)  # fmt: skip
     cols = st.columns(3)
     checker = cols[0].selectbox("Checker", [staff["maker"], staff["checker"], staff["second"]],
                                 index=1, key=f"{key}-who")  # fmt: skip
@@ -192,20 +211,7 @@ def approval_sandbox(case: dict[str, Any], key: str) -> None:
                               key=f"{key}-level")  # fmt: skip
     action = cols[2].radio("Decision", ["approve", "reject"], key=f"{key}-act", horizontal=True)
     if st.button("Submit decision (sandbox)", key=f"{key}-go"):
-        start = datetime.fromisoformat(case["times"].get("hold") or str(get_bundle().meta["start"]))
-        e = SopEngine(policy, ManualClock(start), AuditStore(), lambda a, t: float(src["amount"]))
-        c = e.flag(case["account_id"], case["flow"], source_id, "system", {})
-        e.propose(c.case_id, staff["maker"], float(src["amount"]), source_id, src["reasons"])
-        try:
-            if action == "reject":
-                e.reject(c.case_id, source_id, checker, "rejected in the demo")
-                st.success(f"Rejected by {checker}; state {e.case(c.case_id).state}.")
-            else:
-                placed = e.approve(c.case_id, source_id, checker, level)
-                st.success(f"Approved by {checker} ({level}): {inr(placed)} held; "
-                           f"state {e.case(c.case_id).state}.")  # fmt: skip
-        except SopError as err:
-            st.error(f"Refused by the SOP engine: {err}")
+        show_outcome(*decide(case, str(checker), str(level), str(action)))
     st.caption("Sandbox: a fresh engine copy of this proposal. The precomputed case is unchanged.")
 
 
@@ -252,18 +258,18 @@ def detail_page() -> None:
     st.subheader("Reasons")
     for s in c["sources"]:
         for r in s.get("reasons", []):
-            st.markdown(f"- {r}")
+            md(f"- {r}")
     st.subheader("Profile check")
     bank = [s for s in c["sources"] if s.get("kind") == "bank"]
     profile = [r for s in bank for r in s["reasons"][1:]]
-    st.write(profile[0] if profile else
+    md(profile[0] if profile else
              "No profile sentence: this case came from a police request (profile checks run on "
              "detection alerts).")  # fmt: skip
     police = [s for s in c["sources"] if s.get("kind") == "police"]
     if police:
         st.subheader("Trace graph")
         view = b.request(police[0]["request_id"])["receipt"]
-        show_graph(view, "ours", [c["account_id"]], key="detail-graph")
+        show_graph(view, "ours", key="detail-graph", accounts=(c["account_id"],))
     st.subheader("Hold proposal per complaint")
     lines = {x["source_id"]: x for x in c["lines"]}
     table(pd.DataFrame([{
@@ -277,7 +283,7 @@ def detail_page() -> None:
 
 
 def timeline_page() -> None:
-    from mule_sop.reporting.notices import load_bank, render_notice, render_reminder
+    from mule_sop.reporting.notices import render_notice, render_reminder
 
     b = get_bundle()
     st.header("Case timeline")
@@ -299,18 +305,19 @@ def timeline_page() -> None:
     table(pd.DataFrame([{"when": when(h["at"]), "from": h["from"], "to": h["to"]}
                         for h in c["history"]]))  # fmt: skip
     st.subheader("Notice and reminders")
-    bank = load_bank()
+    bank = demo_bank()
     due = datetime.fromisoformat(c["deadlines"].get("explanation") or c["times"].get("hold")
                                  or str(b.meta["start"]))  # fmt: skip
-    channel = "sms" if c["digital_contact"] else "letter"
+    channel: Literal["sms", "letter"] = "sms" if c["digital_contact"] else "letter"
     with st.expander(f"Notice ({channel}) sent {when(c['times'].get('notice'))}", expanded=True):
-        n = render_notice(channel, bank, c["case_id"], c["account_id"],  # type: ignore[arg-type]
+        n = render_notice(channel, bank, c["case_id"], c["account_id"],
                           sum(x["amount"] for x in c["lines"]),
                           ["activity linked to a reported fraud"], due)  # fmt: skip
-        st.text(n.body)
+        notice_card(n.body, channel)
     for r in c["reminders"]:
         with st.expander(f"Reminder, window day {r['day']}, sent {when(r['at'])}"):
-            st.text(render_reminder(channel, bank, c["case_id"], c["account_id"], due).body)  # type: ignore[arg-type]
+            reminder = render_reminder(channel, bank, c["case_id"], c["account_id"], due)
+            notice_card(reminder.body, channel)
     st.subheader("Escalations and release-risk alerts")
     table(pd.DataFrame([{"alert": a["name"], "raised": when(a["at"]),
                          "acted": when(c["acted"].get(a["name"]))} for a in c["alerts"]])
@@ -336,32 +343,68 @@ def audit_events(path: str, case_id: str) -> list[dict[str, Any]]:
     return [{k: e.get(k) for k in keep} for e in AuditStore(path).events(case_id)]
 
 
+def demo_bank() -> Any:
+    """The bank config with an obviously fake phone number in place of its placeholder."""
+    from mule_sop.reporting.notices import load_bank
+
+    bank = load_bank()
+    officer = bank.nodal_officer.model_copy(update={"phone": DEMO_PHONE})
+    return bank.model_copy(update={"nodal_officer": officer})
+
+
+def notice_card(body: str, channel: str) -> None:
+    """A notice as the customer sees it: an SMS bubble, or a letter."""
+    import html as _html
+
+    text = _html.escape(d().text(body)).replace("\n", "<br>")
+    if channel == "sms":
+        style = ("max-width:420px;background:#e9f5e9;border:1px solid #b5d8b5;color:#111;"
+                 "border-radius:18px 18px 18px 4px;padding:12px 14px;font-size:0.92rem;"
+                 "line-height:1.35;box-shadow:0 1px 2px rgba(0,0,0,0.12);")  # fmt: skip
+        head = '<div style="font-size:0.75rem;opacity:0.65;margin-bottom:4px;">SMS · SIM Bank</div>'
+    else:
+        style = ("max-width:620px;background:#fff;color:#111;border:1px solid #ccc;"
+                 "padding:18px 22px;font-family:Georgia,serif;font-size:0.92rem;")  # fmt: skip
+        head = '<div style="font-size:0.75rem;opacity:0.65;margin-bottom:6px;">Letter</div>'
+    st.markdown(f'<div style="{style}">{head}{text}</div>', unsafe_allow_html=True)
+
+
 def comparison(b: Bundle, request_id: str, moment: str, key: str) -> None:
-    """Ours vs naive for one police request, side by side."""
+    """Ours vs naive for one police request, side by side, with a generated headline."""
     view = b.request(request_id)[moment]
+    ours, naive = totals(view["ours"]), totals(view["naive"])
+    days = int(b.meta["demo"]["late_days"]) if moment == "late" else 0
+    if moment == "late":
+        st.markdown(f"#### {late_headline(ours, naive, days)}")
     st.caption(f"Traced at {when(view['until'])}. Innocent = not a mule in the simulation's "
                "truth (known only because the data is synthetic).")  # fmt: skip
     cols = st.columns(2)
-    sides = [(cols[0], "ours", "Ours: proportional"),
-             (cols[1], "naive", "Naive: full amount wherever reached")]  # fmt: skip
-    for col, which, title in sides:
+    sides = [(cols[0], "ours", "Ours: proportional", ours),
+             (cols[1], "naive", "Naive: full amount wherever reached", naive)]  # fmt: skip
+    for col, which, title, t in sides:
         holds = view[which]
-        t = totals(holds)
         with col:
             st.subheader(title)
             a, b2 = st.columns(2)
             with a:
-                card("Innocent accounts", f"{t['innocent_accounts']:.0f}",
-                     f"{t['innocent_flagged']:.0f} flagged for review before any hold")  # fmt: skip
+                if which == "ours":
+                    card("Innocent accounts", f"{t['innocent_accounts']:.0f}",
+                         f"{t['innocent_flagged']:.0f} flagged for review before "
+                         "any hold")  # fmt: skip
+                else:
+                    card("Innocent accounts", f"{t['innocent_accounts']:.0f}",
+                         f"{t['innocent_accounts']:.0f} frozen — no review step")  # fmt: skip
             with b2:
                 card("Innocent ₹ frozen", inr(t["innocent_inr"]),
                      f"of {inr(t['total_inr'])} on {t['accounts']:.0f} accounts")  # fmt: skip
-            show_graph(view, which, [h["account_id"] for h in holds], key=f"{key}-{which}")
             frame = pd.DataFrame([{"account": h["account_id"], "hold": inr(h["amount"]),
-                                   "innocent (truth)": h["innocent"],
-                                   "likely-innocent flag": h["likely_innocent"]}
-                                  for h in holds])  # fmt: skip
+                                   "innocent (truth)": h["innocent"]}
+                                  | ({"sent to review": h["likely_innocent"]} if which == "ours"
+                                     else {}) for h in holds])  # fmt: skip
             table(frame if len(frame) else pd.DataFrame({"account": ["none"]}))
+    for which, title in (("ours", "Ours: proportional"), ("naive", "Naive tracing")):
+        st.markdown(f"**{title}: where the money went and what is held**")
+        show_graph(view, which, key=f"{key}-{which}")
 
 
 def police_page() -> None:
@@ -371,7 +414,7 @@ def police_page() -> None:
     demo = b.meta["demo"].get("late_request_id")
     rid = st.selectbox("Request", ids, index=ids.index(demo) if demo in ids else 0)
     r = b.request(rid)
-    st.write(f"Reported {inr(r['reported_amount'])}; victim paid {when(r['txn_ts'])}; request "
+    md(f"Reported {inr(r['reported_amount'])}; victim paid {when(r['txn_ts'])}; request "
              f"received {when(r['received_ts'])}.")  # fmt: skip
     late = f"Late: day {b.meta['demo']['late_days']} after the victim's payment"
     moment = st.radio("Trace time", ["At receipt", late], horizontal=True)
@@ -395,26 +438,31 @@ def show_str(cid: str) -> None:
     if files is None:
         st.warning(f"No pre-generated draft for {cid}.")
         return
-    d = files["draft"]
+    dr = files["draft"]
+    facts = {k: d().text(v) for k, v in fact_texts(dr["facts_section"]).items()}
     with st.expander("Referral package", expanded=False):
-        st.markdown(files["referral_md"])
+        md(files["referral_md"])
     st.subheader("Hybrid STR draft (pre-generated)")
-    st.caption(f"Model `{d['model']}` · source {d['source']} · {d['seconds']:.0f} s to draft. "
+    st.caption(f"Model `{dr['model']}` · source {dr['source']} · {dr['seconds']:.0f} s to draft. "
                "Facts section: template, every fact cited. Grounds: LLM, each sentence "
-               "checked.")  # fmt: skip
+               "checked. Hover a citation to see its fact.")  # fmt: skip
     with st.expander("Facts section (template)"):
-        for f in d["facts_section"]:
-            st.markdown(f"- {f}")
+        for f in dr["facts_section"]:
+            md(f"- {f}")
     st.markdown("**Grounds of suspicion**")
-    for chk in d["checks"]:
+    for chk in dr["checks"]:
+        sentence = cite_html(d().text(chk["sentence"]), facts)
         if chk["problems"]:
-            st.markdown(f'<div style="background:{REVIEW};padding:4px 8px;border-radius:6px;">'
-                        f"{chk['sentence']}<br><small><b>CHECK:</b> {'; '.join(chk['problems'])}"
-                        "</small></div>", unsafe_allow_html=True)  # fmt: skip
+            why = d().text("; ".join(chk["problems"]))
+            st.markdown(f'<div style="background:{REVIEW};padding:6px 10px;border-radius:6px;'
+                        f'margin:4px 0;">{sentence}<br><small><b>CHECK:</b> {why}</small></div>',
+                        unsafe_allow_html=True)  # fmt: skip
         else:
-            st.markdown(f"- {chk['sentence']}")
-    if d["check_note_violations"]:
-        st.error("aml-pipeline check_note: " + "; ".join(map(str, d["check_note_violations"])))
+            st.markdown(f'<div style="padding:2px 10px;">• {sentence}</div>',
+                        unsafe_allow_html=True)  # fmt: skip
+    if dr["check_note_violations"]:
+        st.error(d().text("aml-pipeline check_note: "
+                          + "; ".join(map(str, dr["check_note_violations"]))))  # fmt: skip
     with st.expander("Generate live (optional)"):
         st.warning(LIVE_LLM_WARNING)
         sure = st.checkbox("I have closed other apps; load the model", key=f"live-{cid}")
@@ -428,11 +476,11 @@ def live_draft(package: dict[str, Any]) -> None:
 
     s = load_str_settings()
     with st.spinner("Drafting with the local model…"):
-        d = draft_str(ReferralPackage.model_validate(package), s,
+        dr = draft_str(ReferralPackage.model_validate(package), s,
                       ollama_chat_fn(s, Settings().ollama_host))  # fmt: skip
-    st.write(f"Source: {d.source} · {d.seconds:.0f} s")
-    for chk in d.checks:
-        st.markdown(f"- {'**[CHECK]** ' if chk['problems'] else ''}{chk['sentence']}")
+    st.write(f"Source: {dr.source} · {dr.seconds:.0f} s")
+    for chk in dr.checks:
+        md(f"- {'**[CHECK]** ' if chk['problems'] else ''}{chk['sentence']}")
 
 
 def policy_page() -> None:
@@ -475,12 +523,12 @@ def source_page(relative: str) -> None:
         st.error(str(err))
         return
     st.caption(f"Last written {datetime.fromtimestamp(path.stat().st_mtime):%d %b %Y %H:%M}")
-    st.markdown(path.read_text())
+    md(path.read_text())
 
 
 # -- demo mode --------------------------------------------------------------------------------
 STEPS: list[tuple[str, int, str]] = [
-    ("A new account", 25, "A mule account opened a few weeks ago. Nothing is known yet."),
+    ("A new account", 25, "{age}"),
     ("A police complaint flags it", 25, "A victim reports to NCRP; the bank receives the "
      "request. The account is flagged and a case opens."),
     ("Trace the money", 40, "We follow the victim's money forward with the proportional rule; "
@@ -507,38 +555,53 @@ def demo_page() -> None:
     step = int(st.session_state.get("demo_step", 0))
     total = sum(s[1] for s in STEPS)
     title, seconds, say = STEPS[step]
-    st.header(f"Demo {step + 1}/{len(STEPS)}: {title}")
-    st.progress((step + 1) / len(STEPS), text=f"~{seconds} s on this step · {total // 60} min "
-                f"{total % 60} s in all")  # fmt: skip
-    st.info(say)
     c = b.case(pick["case_id"])
     st.session_state["case_id"] = c["case_id"]
     police = next(s for s in c["sources"] if s.get("kind") == "police")
     request = b.request(police["request_id"])
     if step == 0:
+        say = (f"A {c['account_age_days']}-day-old account receives money from a reported "
+               "fraud. Nothing else is known about it yet.")  # fmt: skip
+    st.header(f"Demo {step + 1}/{len(STEPS)}: {title}")
+    st.progress((step + 1) / len(STEPS), text=f"~{seconds} s on this step · {total // 60} min "
+                f"{total % 60} s in all")  # fmt: skip
+    st.info(say)
+    if step == 0:
         cols = st.columns(3)
         with cols[0]:
             card("Account", c["account_id"], "synthetic")
         with cols[1]:
-            card("Account age at hold", f"{c['account_age_days']} days", "new account")
+            card("Account age", f"{c['account_age_days']} days", "when the money arrived")
         with cols[2]:
-            card("Case", c["case_id"], f"flow: {c['flow']}")
+            card("Case", c["case_id"], "opened by the police complaint")
     elif step == 1:
-        st.write(f"Request `{request['request_id']}`: reported "
-                 f"{inr(request['reported_amount'])}, victim paid {when(request['txn_ts'])}, "
-                 f"received {when(request['received_ts'])}.")  # fmt: skip
+        md(f"Request `{request['request_id']}`: reported {inr(request['reported_amount'])}, "
+           f"victim paid {when(request['txn_ts'])}, "
+           f"received {when(request['received_ts'])}.")  # fmt: skip
         table(pd.DataFrame([{"when": when(h["at"]), "from": h["from"], "to": h["to"]}
                             for h in c["history"][:2]]))  # fmt: skip
     elif step == 2:
-        show_graph(request["receipt"], "ours", [c["account_id"]], key="demo-graph")
+        hops = pick.get("case_hops") or 1
+        if pick.get("moved_2_3_hops"):
+            st.caption(f"Before the request arrived, the money moved {hops} hops to this account.")
+        else:
+            st.caption("Money still in the first account, so the hold is placed here.")
+        show_graph(request["receipt"], "ours", key="demo-graph", accounts=(c["account_id"],))
     elif step == 3:
         for r in police["reasons"]:
-            st.markdown(f"- {r}")
+            md(f"- {r}")
         table(pd.DataFrame([{"account": h["account_id"], "hold": inr(h["amount"]),
-                             "confidence": h["confidence"], "likely innocent": h["likely_innocent"]}
+                             "hops": len(h["trace_path"]), "confidence": h["confidence"],
+                             "likely innocent": h["likely_innocent"]}
                             for h in request["receipt"]["ours"]]))  # fmt: skip
     elif step == 4:
-        approval_sandbox(c, key="demo")
+        staff = load_yaml(Path("configs/workflow_sim.yaml"))["staff"]
+        st.markdown(f"**1. The maker (`{staff['maker']}`) tries to approve their own proposal:**")
+        show_outcome(*decide(c, staff["maker"], staff["checker_level"], "approve"))
+        st.markdown(f"**2. A senior officer (`{staff['checker']}`) approves:**")
+        show_outcome(*decide(c, staff["checker"], staff["checker_level"], "approve"))
+        with st.expander("Try it yourself (sandbox)"):
+            approval_sandbox(c, key="demo")
     elif step in (5, 6):
         timeline_brief(c, notice=step == 5)
     elif step == 7:
@@ -555,15 +618,15 @@ def demo_page() -> None:
 
 
 def timeline_brief(c: dict[str, Any], notice: bool) -> None:
-    from mule_sop.reporting.notices import load_bank, render_notice
+    from mule_sop.reporting.notices import render_notice
 
     if notice:
         due = datetime.fromisoformat(c["deadlines"].get("explanation") or c["times"]["hold"])
-        channel = "sms" if c["digital_contact"] else "letter"
-        n = render_notice(channel, load_bank(), c["case_id"], c["account_id"],  # type: ignore[arg-type]
+        channel: Literal["sms", "letter"] = "sms" if c["digital_contact"] else "letter"
+        n = render_notice(channel, demo_bank(), c["case_id"], c["account_id"],
                           sum(x["amount"] for x in c["lines"]),
                           ["activity linked to a reported fraud"], due)  # fmt: skip
-        st.text(n.body)
+        notice_card(n.body, channel)
         return
     table(pd.DataFrame([{"deadline": k, "due": when(v), "missed": k in c["missed"]}
                         for k, v in c["deadlines"].items()]))  # fmt: skip

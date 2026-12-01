@@ -67,7 +67,7 @@ def render_notice(
     includes = {"reasons", "removal_process", "officer_contact", "explanation_request"}
     if channel == "sms":
         body = (
-            f"{bank.bank_name}: {held} in a/c {acct} is on hold. Reason: {why[:90]} "
+            f"{bank.bank_name}: {held} in a/c {acct} is on hold. Reason: {why[:90].rstrip('.')}. "
             f"Please explain by {due}. Removal: {bank.removal_process_url} "
             f"Contact: {o.email} {o.phone} Ref {case_id}"
         )

@@ -33,7 +33,7 @@ def hold(account: str, amount: float, innocent: bool, flagged: bool) -> dict[str
 def view(ours: list[dict[str, Any]], naive: list[dict[str, Any]]) -> dict[str, Any]:
     edge = {"txn_id": "T1", "src": "VIC1", "dst": "M1", "amount": 50_000.0, "ts": T}
     return {"until": T, "victim_edge": edge, "ours": ours,
-            "ours_edges": [{"src": "M1", "dst": "M2"}], "naive": naive,
+            "ours_edges": [{"src": "M1", "dst": "M2", "amount": 7.0}], "naive": naive,
             "naive_edges": [edge, {"txn_id": "T2", "src": "M1", "dst": "SHOP", "amount": 1.0,
                                    "ts": T}]}  # fmt: skip
 
@@ -134,7 +134,19 @@ def test_str_files_and_totals(out: Path) -> None:
 def test_demo_picks_by_rule(out: Path) -> None:
     picks = demo_picks([CASE], REQUESTS, out / "str")
     assert picks["case_id"] == "CASE000001"  # police flow, new account, referred, STR on file
+    assert not picks["moved_2_3_hops"]  # hop 1 only: the demo says the money was still there
     assert picks["late_request_id"] == "REQ1"  # REQ2 holds an unflagged innocent account
+    # a case whose money moved 2 hops and whose draft has one flagged sentence wins
+    two = json.loads(json.dumps(CASE)) | {"case_id": "CASE000009", "account_id": "M9"}
+    two["sources"][0]["trace_path"] = ["M1", "M9"]
+    (out / "str" / "CASE000009_referral.json").write_text(
+        json.dumps({"case_id": "CASE000009", "account_id": "M9"})
+    )
+    saved = json.loads((out / "str" / "checkpoints" / "CASE000001.json").read_text())
+    (out / "str" / "checkpoints" / "CASE000009.json").write_text(json.dumps(saved))
+    picks = demo_picks([CASE, two], REQUESTS, out / "str")
+    assert picks["case_id"] == "CASE000009" and picks["moved_2_3_hops"]
+    assert picks["flagged_sentences"] == 1
 
 
 def run_page(name: str) -> None:
@@ -175,3 +187,117 @@ def test_every_demo_step_renders(step: int, out: Path, monkeypatch: pytest.Monke
     at.session_state["demo_step"] = step
     at.run()
     assert not at.exception, [e.value for e in at.exception]
+
+
+def test_display_ids_hide_labels_but_keep_victims_and_shops() -> None:
+    from mule_sop.app.data import Display
+    from mule_sop.app.prepare import display_ids
+
+    ids = display_ids(["SIM-MULE000001 SIM-BEN000002 SIM-LAYER000003 SIM-VIC000004",
+                       "SIM-SHOP000005 SIM-REQ000006 SIM-TXN000007 SIM-CUS000008"])  # fmt: skip
+    assert set(ids) == {"SIM-MULE000001", "SIM-BEN000002", "SIM-LAYER000003", "SIM-CUS000008"}
+    assert sorted(ids.values()) == ["ACC-0001", "ACC-0002", "ACC-0003", "ACC-0004"]
+    d = Display(ids)
+    text = d.text("SIM-MULE000001 paid SIM-SHOP000005 (SIM-VIC000004, SIM-REQ000006)")
+    assert "MULE" not in text and "SIM-SHOP000005" in text and "SIM-VIC000004" in text
+    assert d.acc("SIM-BEN999999").startswith("ACC-x")  # not in the bundle: still neutral
+
+
+def test_late_headline_is_generated_from_the_totals() -> None:
+    from mule_sop.app.data import late_headline
+
+    ours = {"accounts": 13.0, "innocent_accounts": 3.0, "innocent_flagged": 3.0,
+            "innocent_inr": 577.0, "total_inr": 45_064.0}  # fmt: skip
+    naive = {"accounts": 26.0, "innocent_accounts": 16.0, "innocent_flagged": 0.0,
+             "innocent_inr": 728_493.0, "total_inr": 1_155_899.0}  # fmt: skip
+    text = late_headline(ours, naive, 7)
+    assert text.startswith("7 days after the victim paid, naive tracing freezes ₹7.3L on 16")
+    assert "no review step" in text and "all 3 innocent accounts to review" in text
+    assert "no innocent account" in late_headline(ours | {"innocent_accounts": 0.0}, naive, 7)
+
+
+def test_citations_show_their_fact_on_hover() -> None:
+    from mule_sop.app.data import cite_html, fact_texts
+
+    facts = fact_texts(["Account opened 2022-08-07. [F01]", "Victim paid ₹5 <x>. [F02]"])
+    assert facts == {"F01": "Account opened 2022-08-07.", "F02": "Victim paid ₹5 <x>."}
+    html = cite_html("It was paid [F02] & held [F09].", facts)
+    assert 'title="Victim paid ₹5 &lt;x&gt;."' in html and "&amp; held" in html
+    assert 'title="fact not found"' in html
+
+
+def test_graph_labels_and_colours() -> None:
+    from mule_sop.app.data import Display
+    from mule_sop.app.graph import GREY, YELLOW, flow_figure
+
+    big = view([hold("M2", 5.0, True, True)],
+               [hold(f"SHOP{i}", 9.0, i < 2, True) for i in range(9)])  # fmt: skip
+    big["naive_edges"] += [{"txn_id": f"T{i}", "src": "M1", "dst": f"SHOP{i}", "amount": 9.0,
+                            "ts": T} for i in range(9)]  # fmt: skip
+    for which in ("ours", "naive"):
+        fig = flow_figure(big, which, Display())
+        nodes = fig.data[-6]
+        colour = dict(zip(nodes.hovertext, nodes.marker.color, strict=True))
+        labels = [x for x in nodes.text if x]
+        innocent = [k for k, c in colour.items() if c == YELLOW]
+        assert innocent  # innocent accounts held are yellow in both graphs
+        assert all("review" not in x for x in labels) or which == "ours"
+        if which == "naive":  # 11 accounts: only victim, receiving mule and innocent labelled
+            assert len(labels) == 4 and GREY not in [colour[k] for k in innocent]
+    assert {t.name for t in fig.data if t.name} >= {"victim payment", "innocent account held"}
+
+
+def test_notice_sentence_ends_before_the_explanation_request() -> None:
+    from datetime import datetime
+
+    from mule_sop.reporting.notices import load_bank, render_notice
+
+    body = render_notice("sms", load_bank(), "C1", "ACC1", 10.0, ["linked to fraud."],
+                         datetime(2022, 9, 9)).body  # fmt: skip
+    assert "Reason: linked to fraud. Please explain" in body
+
+
+def test_streamlit_toolbar_is_minimal() -> None:
+    root = Path(__file__).resolve().parents[2]
+    assert 'toolbarMode = "minimal"' in (root / ".streamlit/config.toml").read_text()
+
+
+def test_demo_approval_step_shows_both_outcomes(out: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from streamlit.testing.v1 import AppTest
+
+    from mule_sop.app import views
+
+    monkeypatch.setenv("OUTPUT_DIR", str(out))
+    views.bundle.clear()
+    at = AppTest.from_function(run_page, args=("demo_page",), default_timeout=30)
+    at.session_state["demo_step"] = 4
+    at.run()
+    assert any("(R2)" in e.value for e in at.error)
+    assert any(s.value.startswith("Approved by") for s in at.success)
+
+
+def table_page() -> None:
+    import pandas as pd
+
+    from mule_sop.app import views
+
+    frame = pd.DataFrame(
+        {"account": pd.Series(["SIM-MULE000001 -> SIM-SHOP000002"], dtype="string")}
+    )
+    views.table(frame)
+
+
+def test_tables_show_neutral_ids_for_string_dtype_columns(
+    out: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from streamlit.testing.v1 import AppTest
+
+    from mule_sop.app import views
+
+    meta = json.loads((out / "app" / "meta.json").read_text())
+    meta["display_ids"] = {"SIM-MULE000001": "ACC-0001"}
+    (out / "app" / "meta.json").write_text(json.dumps(meta))
+    monkeypatch.setenv("OUTPUT_DIR", str(out))
+    views.bundle.clear()
+    at = AppTest.from_function(table_page, default_timeout=30).run()
+    assert at.dataframe[0].value.iloc[0, 0] == "ACC-0001 -> SIM-SHOP000002"

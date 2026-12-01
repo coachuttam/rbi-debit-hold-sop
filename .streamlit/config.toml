@@ -1,0 +1,6 @@
+# Demo app settings (ADR-047): offline, no toolbar or Deploy button, no usage stats.
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
