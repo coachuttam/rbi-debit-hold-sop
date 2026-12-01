@@ -16,6 +16,9 @@ Live-demo readiness.
 - **Server address:** still `localhost` in `.streamlit/config.toml`; hosting overrides it at launch with `STREAMLIT_SERVER_ADDRESS`, never in the file.
 - **Package version** set to 1.0.1.
 
+### Verified
+- **Fresh clone** (requirements.txt only, no LightGBM, aml-pipeline, Ollama or outputs/): every page and all 9 demo steps render headless from `demo_data/`; peak memory about 190 MB while rendering, about 90 MB for an idle server.
+
 ## v1.0.0 (1 Dec 2026)
 
 First complete release. Synthetic data only; research prototype, not for production use.

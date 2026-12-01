@@ -63,7 +63,9 @@ def policy() -> Any:
     return load_policy(Settings().policy_file)
 
 
-DEMO_DATA = Path(__file__).resolve().parents[3] / "demo_data"
+# Relative to the repo root (main.py chdirs there, as for configs/): with a non-editable install
+# (hosting), this module lives in site-packages, far from the repo.
+DEMO_DATA = Path("demo_data")
 
 
 def out_dir() -> Path:

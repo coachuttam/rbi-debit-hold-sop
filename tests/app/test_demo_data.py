@@ -90,6 +90,13 @@ def test_app_falls_back_to_demo_data(tmp_path: Path) -> None:
     assert resolve_output_dir(tmp_path, DEMO_DATA) == tmp_path
 
 
+def test_app_finds_demo_data_from_the_repo_root_not_its_install_path() -> None:
+    from mule_sop.app import views
+
+    assert not views.DEMO_DATA.is_absolute()  # site-packages installs must still find it
+    assert (ROOT / views.DEMO_DATA / "app" / "meta.json").exists()
+
+
 def test_ollama_reachable_only_when_it_answers() -> None:
     class Tags(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
