@@ -18,6 +18,7 @@ from mule_sop.app.data import (
     Bundle,
     BundleMissing,
     Display,
+    audit_file,
     check_reason,
     cite_html,
     deadline_basis,
@@ -28,7 +29,9 @@ from mule_sop.app.data import (
     grievance_mis,
     late_headline,
     load_bundle,
+    ollama_reachable,
     renders_as_markdown,
+    resolve_output_dir,
     safe_source,
     split_referral,
     str_cases,
@@ -60,8 +63,17 @@ def policy() -> Any:
     return load_policy(Settings().policy_file)
 
 
+DEMO_DATA = Path(__file__).resolve().parents[3] / "demo_data"
+
+
 def out_dir() -> Path:
-    return Path(Settings().output_dir)
+    """outputs/ when it holds a full bundle, else the committed demo bundle (demo_data/)."""
+    return resolve_output_dir(Path(Settings().output_dir), DEMO_DATA)
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def ollama_up() -> bool:
+    return ollama_reachable(Settings().ollama_host)
 
 
 @st.cache_resource(show_spinner="Loading the demo bundle…")
@@ -238,6 +250,11 @@ def approval_sandbox(case: dict[str, Any], key: str) -> None:
 def queue_page() -> None:
     b = get_bundle()
     st.header("Case queue")
+    if sub := b.meta.get("subset"):  # the committed demo bundle keeps a sample of the cases
+        st.caption(
+            f"Demo bundle: {sub['cases']} of {sub['of_cases']} simulated cases (every "
+            "case with a draft, the demo cases and a sample of each outcome)."
+        )
     now = as_of()
     flow = st.radio("Flow", ["all", "bank", "police"], horizontal=True, key="queue-flow")
     rows = []
@@ -333,7 +350,7 @@ def timeline_page() -> None:
     st.header("Case timeline")
     c = pick_case(b)
     now = as_of()
-    ok = audit_ok(str(b.meta["audit_path"]))
+    ok = audit_ok(str(audit_file(out_dir(), b.meta)))
     st.markdown(pill("audit chain verified" if ok else "audit chain FAILED", OK if ok else BAD),
                 unsafe_allow_html=True)  # fmt: skip
     st.subheader(f"SOP clocks as of {now:%d %b %Y}")
@@ -363,7 +380,7 @@ def timeline_page() -> None:
     up_to_now(pd.DataFrame([{"raised": when(a["at"]), "at": a["at"], "alert": a["name"],
                              "acted": when(c["acted"].get(a["name"]))} for a in c["alerts"]]),
               now, "alerts")  # fmt: skip
-    events = audit_events(str(b.meta["audit_path"]), c["case_id"], full=True)
+    events = audit_events(str(audit_file(out_dir(), b.meta)), c["case_id"], full=True)
     st.subheader("Customer notices")
     notices = [e for e in events if e["action"] == "CUSTOMER_NOTICE"]
     up_to_now(pd.DataFrame([{"when": when(e["ts"]), "at": e["ts"],
@@ -519,7 +536,9 @@ def reports_page() -> None:
     st.header("Reports: referral package and STR draft")
     ids = str_cases(out_dir())
     if not ids:
-        st.warning("No pre-generated drafts in outputs/str (run scripts/run_str_eval.sh).")
+        st.warning(
+            f"No pre-generated drafts in {out_dir().name}/str " "(run scripts/run_str_eval.sh)."
+        )
         return
     demo = b.meta["demo"].get("case_id")
     cid = st.selectbox("Referred case", ids, index=ids.index(demo) if demo in ids else 0)
@@ -563,6 +582,12 @@ def show_str(cid: str) -> None:
     if dr["check_note_violations"]:
         st.error(d().text("aml-pipeline check_note: "
                           + "; ".join(map(str, dr["check_note_violations"]))))  # fmt: skip
+    if not ollama_up():  # nothing to load the model with: hide the button
+        st.caption(
+            "Live drafting is off here (no local Ollama reachable); the draft above "
+            "was pre-generated."
+        )
+        return
     with st.expander("Generate live (optional)"):
         st.warning(LIVE_LLM_WARNING)
         sure = st.checkbox("I have closed other apps; load the model", key=f"live-{cid}")
@@ -609,7 +634,7 @@ def evidence_page() -> None:
     for gi, group in enumerate(groups):
         st.subheader(group)
         for e in [b for b in blocks if b["group"] == group]:
-            source = (f"Source: [`outputs/{e['file']}`](?view=source&file={e['file']}) · "
+            source = (f"Source: [`{out_dir().name}/{e['file']}`](?view=source&file={e['file']}) · "
                       f"section '{e['heading']}'")  # fmt: skip
             if gi == 0:  # the claims, in plain words, first and open
                 st.markdown(f"**{e['title']}**")
@@ -629,7 +654,7 @@ def body_or_missing(e: dict[str, Any]) -> None:
 
 
 def source_page(relative: str) -> None:
-    st.header(f"Source: outputs/{relative}")
+    st.header(f"Source: {out_dir().name}/{relative}")
     st.markdown("[← back](./evidence)")
     try:
         path = safe_source(out_dir(), relative)

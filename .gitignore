@@ -25,6 +25,7 @@ outputs/sensitivity/*
 !outputs/str/
 outputs/str/*
 !outputs/str/metrics.json
+!outputs/str/CASE*_str_draft.md
 !outputs/tracing/
 outputs/tracing/*
 !outputs/tracing/fresh_seeds/

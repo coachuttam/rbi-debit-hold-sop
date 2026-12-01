@@ -4,6 +4,11 @@
 
 Docs: [Report](docs/REPORT.md) · [Claims](docs/CLAIMS.md) · [Model card](docs/MODEL_CARD.md) · [PRD](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Design](docs/DESIGN.md) · [Regulatory map](docs/REGULATORY.md) · [Decisions](docs/DECISIONS.md) · [Changelog](CHANGELOG.md)
 
+## Live demo
+
+- **Live demo:** _link to be added_ (Streamlit app on the committed synthetic demo bundle)
+- **Walkthrough:** _link to be added_ (recording of the 9-step demo)
+
 ## Problem
 
 The RBI's Know Your Customer Second Amendment Directions, 2026 (RBI/2026-27/311, DoR.AML.REC.No.263; effective 1 Jul 2027) turn a suspicious-account alert into a legal clock (clause 68). A hold needs a high degree of suspicion and higher-level approval, and mechanical account-level holds are to be avoided. The customer must be told and has 7 days from the hold to explain. With no response 7 days after the notice, the bank refers the case to the Jurisdictional Police Authority. A decision is due 7 days after an explanation. On day 31 after the referral, the hold is released only if no direction has arrived and enhanced due diligence is satisfactory; otherwise it continues under inoperative-account rules. Records are kept 5 years.
@@ -33,7 +38,7 @@ Interactive versions (state machine, police-request dataflow, every node cited t
 | G | Referral + STR draft | Referral package (no LLM) and hybrid STR draft from a local LLM, every sentence checked against facts | `src/mule_sop/reporting` |
 | H | Grievances | Acknowledgement, resolution clock and 68(9) MIS | `src/mule_sop/workflow` |
 | — | Simulator | Mule lifecycle, police requests, genuine look-alikes | `src/mule_sop/simulator` |
-| — | Demo app | Offline Streamlit app with a 9-step walkthrough (localhost only) | `src/mule_sop/app` |
+| — | Demo app | Streamlit app with a 9-step walkthrough; runs offline on localhost, or hosted on the committed demo bundle | `src/mule_sop/app` |
 
 ## Results
 
@@ -104,7 +109,11 @@ python -m mule_sop.app.prepare            # about 1 minute: demo bundle in outpu
 streamlit run src/mule_sop/app/main.py    # localhost only; "Demo mode" is the 9-step walkthrough
 ```
 
-**Ollama is optional.** It is needed only for live STR drafting and `scripts/run_str_eval.sh` (local model `aml-student-typology2`; `OLLAMA_HOST` must be local). The app, the tests and the report docs run without it: the app shows pre-generated drafts from `outputs/str/` and the tests stub the model.
+**Ollama is optional.** It is needed only for live STR drafting and `scripts/run_str_eval.sh` (local model `aml-student-typology2`; `OLLAMA_HOST` must be local). The app, the tests and the report docs run without it, using pre-generated drafts. The app hides "Generate live" when no local Ollama answers.
+
+**Demo without any setup.** A fresh clone runs the app on the committed demo bundle in `demo_data/` (synthetic, about 4 MB, neutral account ids): `pip install -r requirements.txt` then `streamlit run src/mule_sop/app/main.py`. The app uses `outputs/` instead once `python -m mule_sop.app.prepare` has built a full bundle there; `python -m mule_sop.app.demo_data` rebuilds `demo_data/` from it.
+
+**Hosting.** The server listens on localhost only (`.streamlit/config.toml`). To host the demo bundle, override at launch, never in the file: `STREAMLIT_SERVER_ADDRESS=0.0.0.0 streamlit run src/mule_sop/app/main.py`. On Streamlit Community Cloud, use `requirements.txt` (Python 3.12) with entry point `src/mule_sop/app/main.py`; Cloud manages the server address.
 
 GPU work (the GNN notebook) runs on Google Colab; large data lives outside the repo ([docs/DATA.md](docs/DATA.md)). It builds on two earlier projects, imported and never modified: [`aml-pipeline`](https://github.com/coachuttam/aml-pipeline) and [`aml-gnn-transfer`](https://github.com/coachuttam/aml-gnn-transfer).
 
@@ -116,6 +125,7 @@ docs/               report, claims, model card, PRD, design, regulatory map, dec
 docs/diagrams/      Archify diagrams: JSON source, interactive HTML, PNG
 docs/index.html     GitHub Pages site (with docs/architecture.html)
 notebooks/          Colab GNN notebook
+demo_data/          slim synthetic demo bundle the app falls back to (committed)
 outputs/            saved evidence cited by the docs (small files tracked; the rest ignored)
 scripts/            setup helpers and the STR evaluation runner
 src/mule_sop/       detection, profile, tracing, workflow, reporting, simulator, app

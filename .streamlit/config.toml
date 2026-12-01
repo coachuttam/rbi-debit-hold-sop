@@ -7,3 +7,7 @@ gatherUsageStats = false
 
 [server]
 address = "localhost"  # never listen on the network: case data and the live-LLM button
+# Hosting (demo bundle only): override at launch, never here, e.g.
+#   STREAMLIT_SERVER_ADDRESS=0.0.0.0 streamlit run src/mule_sop/app/main.py
+# Environment variables take precedence over this file. Streamlit Community Cloud manages the
+# server address itself.

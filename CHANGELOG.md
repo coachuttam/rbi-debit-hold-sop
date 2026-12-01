@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.0.1 (1 Dec 2026)
+
+Live-demo readiness.
+
+### Added
+- **Committed demo bundle** `demo_data/` (about 4 MB, synthetic): cases, requests, grievances, an audit chain, 20 referral packages and STR drafts, and the evidence reports. Label-revealing account ids are replaced by neutral ids before writing. Built by `python -m mule_sop.app.demo_data`.
+- **Fallback:** the app reads `outputs/` when it holds a complete bundle, else `demo_data/`, so a fresh clone runs every page and the 9 demo steps.
+- **The 20 synthetic STR drafts** in `outputs/str/` are tracked (allowlist; checkpoints stay ignored). Drafts now load without checkpoints.
+- **`requirements.txt`** for Streamlit Community Cloud or any host (app dependencies only).
+- **README:** live demo and walkthrough placeholders, hosting notes.
+
+### Changed
+- **"Generate live" is hidden** when no local Ollama answers.
+- **Server address:** still `localhost` in `.streamlit/config.toml`; hosting overrides it at launch with `STREAMLIT_SERVER_ADDRESS`, never in the file.
+- **Package version** set to 1.0.1.
+
 ## v1.0.0 (1 Dec 2026)
 
 First complete release. Synthetic data only; research prototype, not for production use.

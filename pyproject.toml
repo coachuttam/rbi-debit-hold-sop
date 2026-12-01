@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "amlock-mule-sop"
-version = "0.1.0"
+version = "1.0.1"
 description = "Mule account SOP module: detection, fund tracing, hold workflow (synthetic data only)"
 requires-python = ">=3.11"
 dependencies = [

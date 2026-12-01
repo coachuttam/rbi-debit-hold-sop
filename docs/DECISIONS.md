@@ -807,6 +807,15 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
   - The claims were regenerated: genuine customers who explain are released in a median of at most 7.7 days at every level.
 - **Demo bundle:** rebuilt with the same picks (CASE000016, SIM-REQ000059). Seed-42 genuine ₹ at day 90 went from ₹3.0L to ₹5.3L.
 
+## ADR-051: Committed demo bundle and hosting (v1.0.1, 1 Dec 2026)
+**Why:** a fresh clone or a hosted copy had no bundle (outputs/ is ignored), so the app stopped at "run prepare", and step 8 needed drafting checkpoints.
+**Decision:** commit a slim bundle in `demo_data/` (at most 5 MB), built from `outputs/` by `python -m mule_sop.app.demo_data`. The app reads `outputs/` when it holds a complete bundle, else `demo_data/`.
+- **No raw ids:** label-revealing account ids are replaced by the neutral display ids before writing; the audit chain is rebuilt over the masked events, so `verify()` still passes. Raw model output is left out.
+- **Drafts without checkpoints:** `str_files` reads `<case>_referral.json` + `<case>_str_draft.json` when no checkpoint exists. The 20 drafts in `outputs/str/` are tracked; checkpoints stay ignored.
+- **Listening address:** `localhost` stays in `.streamlit/config.toml` (ADR-048). Hosting overrides it at launch (`STREAMLIT_SERVER_ADDRESS`), and only with the synthetic demo bundle.
+- **Live LLM:** "Generate live" is shown only when a local Ollama answers, so a hosted copy never offers it.
+- **Tests:** `tests/app/test_demo_data.py`; a fresh-clone render of every page and the 9 steps.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

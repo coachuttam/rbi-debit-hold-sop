@@ -122,9 +122,12 @@ class Bundle:
         return next(r for r in self.requests if r["request_id"] == request_id)
 
 
+BUNDLE_FILES = ("cases.json", "requests.json", "meta.json")
+
+
 def load_bundle(output_dir: Path) -> Bundle:
     folder = output_dir / "app"
-    names = ("cases.json", "requests.json", "meta.json")
+    names = BUNDLE_FILES
     missing = [n for n in names if not (folder / n).exists()]
     if missing:
         raise BundleMissing(
@@ -212,13 +215,22 @@ def evidence(output_dir: Path) -> list[dict[str, Any]]:
 
 
 def str_files(output_dir: Path, case_id: str) -> dict[str, Any] | None:
-    """Pre-generated referral package and hybrid STR draft (Step 7) for a case, if any."""
+    """Pre-generated referral package and hybrid STR draft (Step 7) for a case, if any.
+
+    Read from the drafting checkpoint (`outputs/str/checkpoints/`) or, in the committed demo
+    bundle, from `<case>_referral.json` + `<case>_str_draft.json` (no checkpoints there)."""
     folder = output_dir / "str"
     ckpt = folder / "checkpoints" / f"{case_id}.json"
     referral = folder / f"{case_id}_referral.md"
-    if not ckpt.exists() or not referral.exists():
+    package, draft = folder / f"{case_id}_referral.json", folder / f"{case_id}_str_draft.json"
+    if not referral.exists():
         return None
-    saved = json.loads(ckpt.read_text())
+    if ckpt.exists():
+        saved = json.loads(ckpt.read_text())
+    elif package.exists() and draft.exists():
+        saved = json.loads(draft.read_text()) | {"package": json.loads(package.read_text())}
+    else:
+        return None
     return {
         "referral_md": referral.read_text(),
         "package": saved["package"],
@@ -228,7 +240,35 @@ def str_files(output_dir: Path, case_id: str) -> dict[str, Any] | None:
 
 
 def str_cases(output_dir: Path) -> list[str]:
-    return sorted(p.stem for p in (output_dir / "str" / "checkpoints").glob("CASE*.json"))
+    folder = output_dir / "str"
+    found = {p.stem for p in (folder / "checkpoints").glob("CASE*.json")}
+    found |= {p.name.removesuffix("_str_draft.json") for p in folder.glob("CASE*_str_draft.json")}
+    return sorted(found)
+
+
+def resolve_output_dir(configured: Path, demo_data: Path) -> Path:
+    """The full bundle in `configured` (outputs/) if it is complete, else the committed demo
+    bundle. A fresh clone tracks only outputs/app/meta.json (cited evidence), not the bundle."""
+    complete = all((configured / "app" / n).exists() for n in BUNDLE_FILES)
+    return configured if complete else demo_data
+
+
+def audit_file(output_dir: Path, meta: dict[str, Any]) -> Path:
+    """The bundle's audit database, which sits next to its meta.json."""
+    return output_dir / "app" / Path(str(meta["audit_path"])).name
+
+
+def ollama_reachable(host: str, timeout: float = 0.5) -> bool:
+    """True if a local Ollama answers on `host` (the live-draft button is hidden otherwise)."""
+    import urllib.error
+    import urllib.request
+
+    base = host if "://" in host else f"http://{host}"
+    try:
+        with urllib.request.urlopen(f"{base.rstrip('/')}/api/tags", timeout=timeout) as r:
+            return bool(r.status == 200)
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
 
 
 def totals(holds: list[dict[str, Any]], review_step: bool = True) -> dict[str, float]:
