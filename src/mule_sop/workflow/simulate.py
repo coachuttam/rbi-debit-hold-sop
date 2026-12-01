@@ -35,7 +35,7 @@ from mule_sop.detection.run import add_transaction_scores, score_panel
 from mule_sop.reporting.notices import load_bank, render_notice
 from mule_sop.schemas import HoldProposal, Label
 from mule_sop.simulator.builder import TXN_COLUMNS
-from mule_sop.simulator.params import load_params
+from mule_sop.simulator.params import SimulatorParams, load_params
 from mule_sop.simulator.run import SimResult, simulate
 from mule_sop.tracing.hold import hold_proposals, hold_scope, load_tracing_params
 from mule_sop.tracing.ledger import Ledger, build_ledger
@@ -118,6 +118,7 @@ class Simulation:
         self._alerts_seen: set[tuple[str, str]] = set()
         self.sources: dict[str, list[dict[str, Any]]] = {}  # case -> what led to it (Step 7)
         self.cut_by_cap = 0.0  # ₹ proposed but not placed: ledger total <= balance (ADR-046)
+        self.lines_over_balance = 0  # later complaints finding earlier lines above the balance
 
     # -- plumbing -----------------------------------------------------------------------
     def _balance(self, account: str, when: datetime) -> float:
@@ -217,10 +218,12 @@ class Simulation:
             placed = self.engine.approve(
                 case_id, source, self.staff("second"), self.staff("second_level")
             )
+        balance = max(self._balance(case.account_id, self.clock.now()), 0.0)
         if was in HELD:  # a further complaint on a held account: cut by the ledger cap
             self.cut_by_cap += max(asked - placed, 0.0)
-        balance = max(self._balance(case.account_id, self.clock.now()), 0.0)
-        if case.active_total() > balance + 0.01:  # merged ledger invariant (ADR-039, ADR-046)
+            # the simulated ledger ignores holds, so held money can still leave in the data
+            self.lines_over_balance += int(case.active_total() - placed > balance + 0.01)
+        if placed > 0 and case.active_total() > balance + 0.01:  # ledger cap (ADR-039, 046)
             raise AssertionError(f"{case_id}: lines {case.active_total()} > balance {balance}")
         if was == State.PROPOSED and case.state == State.HOLD_PLACED:
             self.after_hold(case_id)
@@ -476,6 +479,7 @@ def metrics(sim: Simulation, end: datetime) -> dict[str, Any]:
         "multi_line_cases": sum(len(c.lines) >= 2 for c in held),
         "mixed_outcome_cases": sum(len({x.status for x in c.lines}) >= 2 for c in held),
         "inr_cut_by_cap": sim.cut_by_cap,
+        "lines_over_balance": sim.lines_over_balance,
         "missed": missed,
         "missed_total": int(sum(missed.values())),
         "states": states,
@@ -491,12 +495,17 @@ def metrics(sim: Simulation, end: datetime) -> dict[str, Any]:
 
 
 def build_simulation(
-    settings: Settings, seed: int, out: Path, late_share: float = 0.0, reminders: bool = True
-) -> tuple[Simulation, SimResult, dict[str, Any], int, int]:
-    """The world, both feeds and a ready-to-run Simulation (also used by Step 7)."""
-    cfg = load_yaml(CONFIG)
+    settings: Settings, seed: int, out: Path, late_share: float = 0.0, reminders: bool = True,
+    params: SimulatorParams | None = None, cfg: dict[str, Any] | None = None,
+) -> tuple[Simulation, SimResult, dict[str, Any], int, int]:  # fmt: skip
+    """The world, both feeds and a ready-to-run Simulation (also used by Step 7).
+
+    `params` / `cfg` override the simulator and workflow configs (sensitivity, ADR-046).
+    """
+    cfg = cfg if cfg is not None else load_yaml(CONFIG)
     start, span = pd.Timestamp(cfg["start"]), float(cfg["span_days"])
-    params = load_params(settings.simulator_file).model_copy(update={"seed": seed}, deep=True)
+    params = params or load_params(settings.simulator_file)
+    params = params.model_copy(update={"seed": seed}, deep=True)
     world = simulate(pd.DataFrame(columns=TXN_COLUMNS), params, start, span)
     ledger = build_ledger(world.transactions, world.accounts)
     labels = world.labels.set_index("account_id")["label"]
@@ -680,6 +689,10 @@ def report(
         ("cases with 2+ complaint lines (merged ledger)", _ms(_get(runs, "multi_line_cases"))),
         ("  of which lines ended differently", _ms(_get(runs, "mixed_outcome_cases"))),
         ("₹ proposed but cut by the ledger cap", _ms(_get(runs, "inr_cut_by_cap"), money=True)),
+        (
+            "  later complaint found earlier lines above the balance (data ignores holds)",
+            _ms(_get(runs, "lines_over_balance")),
+        ),
         ("median hold days, all held (open ones to day 90)", _ms(_get(runs, "median_hold_days"))),
         ("median hold days, released cases", _ms(_get(runs, "median_hold_days_released"))),
         ("₹ released", _ms(_get(runs, "inr", "released"), money=True)),

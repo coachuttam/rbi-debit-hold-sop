@@ -223,7 +223,8 @@ def report(runs: list[dict[str, Any]], p: TracingParams) -> str:
         "",
     ]
     main = [(str(m), "main", str(m)) for m in [*p.rules, BASELINE]]
-    lines += _table(runs, main, [r[1] for r in ROWS])
+    per_request = [r[1] for r in ROWS if r[1] not in ("multi_complaint_accounts", "cut_by_cap")]
+    lines += _table(runs, main, per_request)
     lines += [
         "",
         "## Merged across complaints (per account, ledger total <= balance; ADR-046)",

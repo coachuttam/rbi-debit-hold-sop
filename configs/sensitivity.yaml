@@ -1,0 +1,25 @@
+# Sensitivity of tracing + SOP results to simulator ASSUMPTIONS (ADR-046 item 3, plan fa6fbb6).
+# One assumption at a time; everything else at the current config. Levels fixed in the plan.
+seeds: [42, 43, 44, 45, 46]
+assumptions:
+  reply_rates_genuine:           # genuine customers' explanation: genuine / partial / none
+    file: workflow               # configs/workflow_sim.yaml
+    path: [responses, genuine]
+    levels:
+      - {genuine: 0.55, partial: 0.25, none: 0.20}
+      - {genuine: 0.90, partial: 0.07, none: 0.03}
+  police_continue_share:         # share of police directions that order continuation
+    file: workflow
+    path: [police_direction, continue_share]
+    levels: [0.5, 0.95]
+  victims_per_mule:              # distinct victim senders per mule
+    file: simulator              # configs/simulator.yaml
+    path: [mules, fan_in_senders]
+    levels: [[3, 8], [25, 50]]
+  request_delay_hours:           # victim debit -> police request at the bank
+    file: simulator
+    path: [police, report_delay_hours]
+    levels: [[2, 24], [72, 168]]
+flag:
+  relative_move: 0.5             # flag if a result moves > 50% of its base value over one assumption's range
+  release_days_target: 14        # genuine customers who explained: median days hold -> release
