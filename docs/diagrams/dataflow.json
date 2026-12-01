@@ -1,0 +1,278 @@
+{
+ "schema_version": 1,
+ "diagram_type": "dataflow",
+ "meta": {
+  "title": "Police request to hold: proportional trace and review",
+  "output": "docs/diagrams/dataflow.html",
+  "quality_profile": "showcase",
+  "locale": "en",
+  "repository": {
+   "url": "https://github.com/coachuttam/amlock-mule-sop.git",
+   "provider": "github",
+   "link_mode": "web",
+   "revision": "5a1d8cf04d46725f725681dfa33a448785133863"
+  }
+ },
+ "stages": [
+  {
+   "label": "Request"
+  },
+  {
+   "label": "Trace"
+  },
+  {
+   "label": "Propose"
+  },
+  {
+   "label": "Review"
+  },
+  {
+   "label": "Outcome"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "request",
+   "type": "external",
+   "label": "Police request",
+   "sublabel": "victim txn + amount",
+   "stage": 0,
+   "row": 1,
+   "sources": [
+    {
+     "path": "src/mule_sop/simulator/police.py",
+     "line": 24,
+     "end_line": 45
+    },
+    {
+     "path": "src/mule_sop/workflow/simulate.py",
+     "line": 54,
+     "end_line": 66,
+     "label": "police_feed"
+    }
+   ]
+  },
+  {
+   "id": "ledger",
+   "type": "database",
+   "label": "Ledger",
+   "sublabel": "balances per row",
+   "stage": 0,
+   "row": 3,
+   "sources": [
+    {
+     "path": "src/mule_sop/tracing/ledger.py",
+     "line": 19,
+     "end_line": 83
+    }
+   ]
+  },
+  {
+   "id": "trace",
+   "type": "backend",
+   "label": "trace()",
+   "sublabel": "proportional rule",
+   "stage": 1,
+   "row": 1,
+   "sources": [
+    {
+     "path": "src/mule_sop/tracing/trace.py",
+     "line": 97,
+     "end_line": 112,
+     "label": "_outflow"
+    },
+    {
+     "path": "src/mule_sop/tracing/trace.py",
+     "line": 113,
+     "end_line": 176,
+     "label": "trace"
+    }
+   ]
+  },
+  {
+   "id": "proposals",
+   "type": "backend",
+   "label": "hold_proposals()",
+   "sublabel": "min(traced, balance)",
+   "stage": 2,
+   "row": 1,
+   "sources": [
+    {
+     "path": "src/mule_sop/tracing/hold.py",
+     "line": 116,
+     "end_line": 157
+    }
+   ]
+  },
+  {
+   "id": "flag",
+   "type": "security",
+   "label": "likely_innocent()",
+   "sublabel": "history + small share",
+   "stage": 2,
+   "row": 3,
+   "sources": [
+    {
+     "path": "src/mule_sop/tracing/hold.py",
+     "line": 95,
+     "end_line": 115
+    },
+    {
+     "path": "configs/tracing.yaml",
+     "line": 13,
+     "end_line": 19,
+     "label": "thresholds"
+    }
+   ]
+  },
+  {
+   "id": "review",
+   "type": "security",
+   "label": "Review",
+   "sublabel": "reject: not held",
+   "stage": 3,
+   "row": 3,
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/simulate.py",
+     "line": 242,
+     "end_line": 249,
+     "label": "check: flagged"
+    },
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 272,
+     "end_line": 281,
+     "label": "reject"
+    }
+   ]
+  },
+  {
+   "id": "approve",
+   "type": "security",
+   "label": "Maker-checker",
+   "sublabel": "approve 68(2)",
+   "stage": 3,
+   "row": 1,
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 247,
+     "end_line": 271,
+     "label": "approve"
+    },
+    {
+     "path": "src/mule_sop/workflow/simulate.py",
+     "line": 250,
+     "end_line": 256
+    }
+   ]
+  },
+  {
+   "id": "hold",
+   "type": "database",
+   "label": "Hold line",
+   "sublabel": "ledger total ≤ balance",
+   "stage": 4,
+   "row": 1,
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 282,
+     "end_line": 310,
+     "label": "_place"
+    }
+   ]
+  },
+  {
+   "id": "closed",
+   "type": "backend",
+   "label": "Not held",
+   "sublabel": "REJECTED logged",
+   "stage": 4,
+   "row": 3,
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 272,
+     "end_line": 281,
+     "label": "reject"
+    }
+   ]
+  }
+ ],
+ "flows": [
+  {
+   "id": "f1",
+   "from": "request",
+   "to": "trace",
+   "label": "victim txn",
+   "variant": "emphasis"
+  },
+  {
+   "id": "f2",
+   "from": "ledger",
+   "to": "trace",
+   "label": "balances"
+  },
+  {
+   "id": "f3",
+   "from": "trace",
+   "to": "proposals",
+   "label": "traced amounts",
+   "variant": "emphasis"
+  },
+  {
+   "id": "f4",
+   "from": "proposals",
+   "to": "flag",
+   "label": "each account"
+  },
+  {
+   "id": "f5",
+   "from": "proposals",
+   "to": "approve",
+   "label": "not flagged",
+   "variant": "emphasis"
+  },
+  {
+   "id": "f6",
+   "from": "flag",
+   "to": "review",
+   "label": "flagged",
+   "variant": "security"
+  },
+  {
+   "id": "f7",
+   "from": "approve",
+   "to": "hold",
+   "label": "approved",
+   "variant": "emphasis"
+  },
+  {
+   "id": "f8",
+   "from": "review",
+   "to": "closed",
+   "label": "rejected",
+   "variant": "security"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "emerald",
+   "title": "Proportional rule",
+   "items": [
+    "A debit carries the traced share of the balance before it",
+    "Hold per account = min(traced still there, current balance)"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Review, not hold",
+   "items": [
+    "A likely-innocent proposal goes to review and is rejected, so nothing is held",
+    "Every other proposal needs a checker who is not the maker (68(2))"
+   ]
+  }
+ ]
+}

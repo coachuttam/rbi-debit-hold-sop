@@ -1,0 +1,341 @@
+{
+ "schema_version": 3,
+ "diagram_type": "lifecycle",
+ "meta": {
+  "title": "SOP case lifecycle with RBI 311 clauses",
+  "output": "docs/diagrams/workflow.html",
+  "quality_profile": "showcase",
+  "locale": "en",
+  "repository": {
+   "url": "https://github.com/coachuttam/amlock-mule-sop.git",
+   "provider": "github",
+   "link_mode": "web",
+   "revision": "5a1d8cf04d46725f725681dfa33a448785133863"
+  }
+ },
+ "mainPath": [
+  "FLAGGED",
+  "PROPOSED",
+  "HOLD_PLACED",
+  "NOTIFIED"
+ ],
+ "states": [
+  {
+   "id": "FLAGGED",
+   "type": "start",
+   "label": "FLAGGED",
+   "sublabel": "complaint/alert",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 207,
+     "end_line": 226,
+     "label": "flag"
+    }
+   ]
+  },
+  {
+   "id": "PROPOSED",
+   "type": "decision",
+   "label": "PROPOSED",
+   "sublabel": "68(2)",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 227,
+     "end_line": 246,
+     "label": "propose"
+    },
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 247,
+     "end_line": 271,
+     "label": "approve: maker ≠ checker"
+    },
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 272,
+     "end_line": 281,
+     "label": "reject"
+    }
+   ]
+  },
+  {
+   "id": "CLOSED_NO_ACTION",
+   "type": "neutral",
+   "label": "CLOSED_NO_ACTION",
+   "sublabel": "rejected",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 282,
+     "end_line": 292,
+     "label": "_place: no balance"
+    }
+   ]
+  },
+  {
+   "id": "HOLD_PLACED",
+   "type": "active",
+   "label": "HOLD_PLACED",
+   "sublabel": "≤ balance",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 282,
+     "end_line": 310,
+     "label": "_place"
+    }
+   ]
+  },
+  {
+   "id": "NOTIFIED",
+   "type": "active",
+   "label": "NOTIFIED",
+   "sublabel": "68(3)",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 311,
+     "end_line": 327,
+     "label": "send_notice"
+    }
+   ]
+  },
+  {
+   "id": "AWAITING_EXPLANATION",
+   "type": "waiting",
+   "label": "AWAITING_EXPLANATION",
+   "sublabel": "7d from hold",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 328,
+     "end_line": 339,
+     "label": "receive_explanation"
+    },
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 523,
+     "end_line": 542,
+     "label": "tick: referral clock"
+    }
+   ]
+  },
+  {
+   "id": "UNDER_DECISION",
+   "type": "decision",
+   "label": "UNDER_DECISION",
+   "sublabel": "7d, 68(4)",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 340,
+     "end_line": 350,
+     "label": "decide + notice 68(5)"
+    }
+   ]
+  },
+  {
+   "id": "REFERRED",
+   "type": "active",
+   "label": "REFERRED",
+   "sublabel": "to JPA",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 351,
+     "end_line": 358,
+     "label": "_refer"
+    }
+   ]
+  },
+  {
+   "id": "EDD_IN_PROGRESS",
+   "type": "waiting",
+   "label": "EDD_IN_PROGRESS",
+   "sublabel": "68(6)",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 359,
+     "end_line": 364,
+     "label": "record_edd"
+    },
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 387,
+     "end_line": 402,
+     "label": "_r10: 68(8)"
+    },
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 523,
+     "end_line": 542,
+     "label": "tick"
+    }
+   ]
+  },
+  {
+   "id": "RELEASED",
+   "type": "success",
+   "label": "RELEASED",
+   "sublabel": "lines released",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 365,
+     "end_line": 378,
+     "label": "_release_all"
+    }
+   ]
+  },
+  {
+   "id": "INOPERATIVE_RULES",
+   "type": "failure",
+   "label": "INOPERATIVE_RULES",
+   "sublabel": "hold continues",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 379,
+     "end_line": 386,
+     "label": "_inoperative"
+    },
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 387,
+     "end_line": 402,
+     "label": "_r10"
+    }
+   ]
+  },
+  {
+   "id": "CONTINUED_BY_ORDER",
+   "type": "external",
+   "label": "CONTINUED_BY_ORDER",
+   "sublabel": "68(7)",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 412,
+     "end_line": 450,
+     "label": "authority_direction"
+    }
+   ]
+  }
+ ],
+ "transitions": [
+  {
+   "id": "t1",
+   "from": "FLAGGED",
+   "to": "PROPOSED",
+   "label": "propose"
+  },
+  {
+   "id": "t2",
+   "from": "PROPOSED",
+   "to": "HOLD_PLACED",
+   "label": "approve",
+   "variant": "security"
+  },
+  {
+   "id": "t3",
+   "from": "PROPOSED",
+   "to": "CLOSED_NO_ACTION",
+   "label": "reject"
+  },
+  {
+   "id": "t4",
+   "from": "HOLD_PLACED",
+   "to": "NOTIFIED",
+   "label": "notice"
+  },
+  {
+   "id": "t5",
+   "from": "NOTIFIED",
+   "to": "AWAITING_EXPLANATION",
+   "label": "opens"
+  },
+  {
+   "id": "t6",
+   "from": "AWAITING_EXPLANATION",
+   "to": "UNDER_DECISION",
+   "label": "explained"
+  },
+  {
+   "id": "t7",
+   "from": "UNDER_DECISION",
+   "to": "REFERRED",
+   "label": "refer 68(4)"
+  },
+  {
+   "id": "t8",
+   "from": "UNDER_DECISION",
+   "to": "RELEASED",
+   "label": "release 68(5)"
+  },
+  {
+   "id": "t9",
+   "from": "AWAITING_EXPLANATION",
+   "to": "REFERRED",
+   "label": "no reply 68(4)",
+   "variant": "dashed"
+  },
+  {
+   "id": "t10",
+   "from": "REFERRED",
+   "to": "EDD_IN_PROGRESS",
+   "label": "EDD"
+  },
+  {
+   "id": "t11",
+   "from": "EDD_IN_PROGRESS",
+   "to": "RELEASED",
+   "label": "day 31, EDD ok",
+   "variant": "emphasis"
+  },
+  {
+   "id": "t12",
+   "from": "EDD_IN_PROGRESS",
+   "to": "INOPERATIVE_RULES",
+   "label": "day 31, EDD not ok",
+   "variant": "security"
+  },
+  {
+   "id": "t13",
+   "from": "EDD_IN_PROGRESS",
+   "to": "CONTINUED_BY_ORDER",
+   "label": "direction"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Clocks (policy YAML)",
+   "items": [
+    "AWAITING_EXPLANATION: explanation due 7 days from the hold (68(3))",
+    "no reply: referral to the Jurisdictional Police Authority 7 days after the notice (68(4))",
+    "UNDER_DECISION: decision due 7 days from the explanation; continue + refer or release (68(4), 68(5))",
+    "day 31 is counted from the referral (68(8))"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Day 31 (68(8)): no automatic release",
+   "items": [
+    "RELEASED only with no direction and EDD satisfactory",
+    "EDD unsatisfactory or unfinished: INOPERATIVE_RULES, hold continues; unfinished EDD also raises a complete-EDD alert"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Approvals and directions",
+   "items": [
+    "PROPOSED → HOLD_PLACED needs a checker who is not the maker, at the policy's minimum level (68(2))",
+    "A direction from police, court, tribunal or competent authority is accepted from any state (68(7))",
+    "Customer notices at the hold, decision, direction and day-31 outcome"
+   ]
+  }
+ ]
+}

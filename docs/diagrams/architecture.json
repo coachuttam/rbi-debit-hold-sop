@@ -1,0 +1,384 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "AMLOCK Mule SOP: architecture",
+  "output": "docs/diagrams/architecture.html",
+  "quality_profile": "showcase",
+  "locale": "en",
+  "repository": {
+   "url": "https://github.com/coachuttam/amlock-mule-sop.git",
+   "provider": "github",
+   "link_mode": "web",
+   "revision": "5a1d8cf04d46725f725681dfa33a448785133863"
+  }
+ },
+ "layout": {
+  "mode": "auto"
+ },
+ "components": [
+  {
+   "id": "ncrp",
+   "type": "external",
+   "label": "Police request",
+   "sublabel": "NCRP-CFCFRMS intake",
+   "sources": [
+    {
+     "path": "src/mule_sop/simulator/police.py",
+     "line": 24,
+     "end_line": 45,
+     "label": "simulated requests"
+    },
+    {
+     "path": "src/mule_sop/workflow/simulate.py",
+     "line": 54,
+     "end_line": 66,
+     "label": "police_feed"
+    }
+   ]
+  },
+  {
+   "id": "mulehunter",
+   "type": "external",
+   "label": "External score slot",
+   "sublabel": "simulated, stands in for MuleHunter",
+   "sources": [
+    {
+     "path": "src/mule_sop/app/data.py",
+     "line": 19,
+     "end_line": 19
+    }
+   ]
+  },
+  {
+   "id": "corebank",
+   "type": "database",
+   "label": "Core banking",
+   "sublabel": "Kastle/iMAL or other via API; ledger simulated",
+   "tag": "planned API",
+   "sources": [
+    {
+     "path": "src/mule_sop/tracing/ledger.py",
+     "line": 19,
+     "end_line": 83,
+     "label": "simulated ledger"
+    },
+    {
+     "path": "docs/PRD.md",
+     "line": 116,
+     "end_line": 116,
+     "label": "hold API question"
+    },
+    {
+     "path": "docs/DESIGN.md",
+     "line": 53,
+     "end_line": 53,
+     "label": "core banking enforces"
+    }
+   ]
+  },
+  {
+   "id": "detection",
+   "type": "backend",
+   "label": "Detection",
+   "sublabel": "behaviour LightGBM + profile check",
+   "sources": [
+    {
+     "path": "src/mule_sop/detection/behaviour.py",
+     "line": 30,
+     "end_line": 66
+    },
+    {
+     "path": "src/mule_sop/profile/check.py",
+     "line": 38,
+     "end_line": 58
+    }
+   ]
+  },
+  {
+   "id": "fusion",
+   "type": "backend",
+   "label": "Fusion",
+   "sublabel": "logistic regression; GNN off",
+   "tag": "gnn: false",
+   "sources": [
+    {
+     "path": "src/mule_sop/detection/fusion.py",
+     "line": 49,
+     "end_line": 64
+    },
+    {
+     "path": "configs/detection.yaml",
+     "line": 59,
+     "end_line": 59,
+     "label": "GNN off"
+    }
+   ]
+  },
+  {
+   "id": "tracing",
+   "type": "backend",
+   "label": "Proportional tracing",
+   "sublabel": "trace + hold_proposals",
+   "sources": [
+    {
+     "path": "src/mule_sop/tracing/trace.py",
+     "line": 113,
+     "end_line": 176
+    },
+    {
+     "path": "src/mule_sop/tracing/hold.py",
+     "line": 116,
+     "end_line": 157
+    }
+   ]
+  },
+  {
+   "id": "policy",
+   "type": "database",
+   "label": "Policy YAML",
+   "sublabel": "india_rbi_2026.yaml (RBI 311)",
+   "sources": [
+    {
+     "path": "configs/policy/india_rbi_2026.yaml",
+     "line": 1,
+     "end_line": 55
+    },
+    {
+     "path": "src/mule_sop/workflow/policy.py",
+     "line": 86,
+     "end_line": 88
+    }
+   ]
+  },
+  {
+   "id": "engine",
+   "type": "backend",
+   "label": "SOP engine",
+   "sublabel": "SopEngine: clocks, maker-checker, day 31",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 247,
+     "end_line": 271,
+     "label": "approve 68(2)"
+    },
+    {
+     "path": "src/mule_sop/workflow/engine.py",
+     "line": 523,
+     "end_line": 542,
+     "label": "tick: timers"
+    }
+   ]
+  },
+  {
+   "id": "notices",
+   "type": "backend",
+   "label": "Customer notices",
+   "sublabel": "render_notice / render_update",
+   "sources": [
+    {
+     "path": "src/mule_sop/reporting/notices.py",
+     "line": 58,
+     "end_line": 98
+    },
+    {
+     "path": "src/mule_sop/reporting/notices.py",
+     "line": 133,
+     "end_line": 141
+    }
+   ]
+  },
+  {
+   "id": "reports",
+   "type": "backend",
+   "label": "Referral + STR draft",
+   "sublabel": "build_referral; draft_str via local Ollama",
+   "tag": "localhost only",
+   "sources": [
+    {
+     "path": "src/mule_sop/reporting/referral.py",
+     "line": 146,
+     "end_line": 216
+    },
+    {
+     "path": "src/mule_sop/reporting/str_draft.py",
+     "line": 362,
+     "end_line": 380
+    },
+    {
+     "path": "src/mule_sop/config.py",
+     "line": 42,
+     "end_line": 52,
+     "label": "Ollama must be local"
+    }
+   ]
+  },
+  {
+   "id": "audit",
+   "type": "database",
+   "label": "Audit log",
+   "sublabel": "AuditStore: SQLite hash chain",
+   "sources": [
+    {
+     "path": "src/mule_sop/workflow/audit.py",
+     "line": 24,
+     "end_line": 42
+    },
+    {
+     "path": "src/mule_sop/workflow/audit.py",
+     "line": 97,
+     "end_line": 110,
+     "label": "verify()"
+    }
+   ]
+  },
+  {
+   "id": "ui",
+   "type": "frontend",
+   "label": "Analyst UI",
+   "sublabel": "Streamlit, localhost",
+   "sources": [
+    {
+     "path": "src/mule_sop/app/main.py",
+     "line": 1,
+     "end_line": 38
+    },
+    {
+     "path": ".streamlit/config.toml",
+     "line": 1,
+     "end_line": 9
+    }
+   ]
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Bank boundary: no case data leaves",
+   "wraps": [
+    "corebank",
+    "detection",
+    "fusion",
+    "tracing",
+    "policy",
+    "engine",
+    "notices",
+    "reports",
+    "audit",
+    "ui"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "c1",
+   "from": "ncrp",
+   "to": "tracing",
+   "label": "complaint + amount",
+   "variant": "emphasis"
+  },
+  {
+   "id": "c2",
+   "from": "corebank",
+   "to": "detection",
+   "label": "transactions"
+  },
+  {
+   "id": "c3",
+   "from": "corebank",
+   "to": "tracing",
+   "label": "balances"
+  },
+  {
+   "id": "c4",
+   "from": "detection",
+   "to": "fusion",
+   "label": "component scores"
+  },
+  {
+   "id": "c5",
+   "from": "mulehunter",
+   "to": "fusion",
+   "label": "score (simulated)",
+   "variant": "dashed"
+  },
+  {
+   "id": "c6",
+   "from": "fusion",
+   "to": "engine",
+   "label": "bank alert"
+  },
+  {
+   "id": "c7",
+   "from": "tracing",
+   "to": "engine",
+   "label": "hold proposals",
+   "variant": "emphasis"
+  },
+  {
+   "id": "c8",
+   "from": "policy",
+   "to": "engine",
+   "label": "68(x) timers",
+   "variant": "security"
+  },
+  {
+   "id": "c9",
+   "from": "engine",
+   "to": "notices",
+   "label": "notice due"
+  },
+  {
+   "id": "c10",
+   "from": "engine",
+   "to": "reports",
+   "label": "referred case"
+  },
+  {
+   "id": "c11",
+   "from": "engine",
+   "to": "audit",
+   "label": "every step"
+  },
+  {
+   "id": "c12",
+   "from": "ui",
+   "to": "engine",
+   "label": "approve / reject"
+  },
+  {
+   "id": "c13",
+   "from": "audit",
+   "to": "ui",
+   "label": "verify + timeline"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Inputs",
+   "items": [
+    "Core banking is a simulated ledger here; a Kastle/iMAL hold API is planned, not built",
+    "The external score slot is simulated and labelled as a MuleHunter stand-in"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Inside the bank",
+   "items": [
+    "Every regulatory value comes from the policy YAML",
+    "STR grounds come from a local Ollama model; a non-local host is refused",
+    "The app listens on localhost only"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Off by design",
+   "items": [
+    "The GNN is tested and off in fusion (ADR-044/045)",
+    "The audit chain is tamper-evident, not tamper-proof"
+   ]
+  }
+ ]
+}

@@ -81,6 +81,7 @@ streamlit run src/mule_sop/app/main.py    # localhost only; "Demo mode" is the 5
 | [docs/REPORT.md](docs/REPORT.md) | Final report (generated from saved outputs) |
 | [docs/CLAIMS.md](docs/CLAIMS.md) | Pitch-safe claims with conditions and sources; retired claims |
 | [docs/MODEL_CARD.md](docs/MODEL_CARD.md) | Behaviour model, fusion, STR LLM |
+| [docs/diagrams/](docs/diagrams/) | Architecture, SOP state machine and police-request dataflow (Archify: JSON source, interactive HTML, PNG), every node cited to source |
 | [SECURITY.md](SECURITY.md) | Security and privacy rules |
 | [AGENTS.md](AGENTS.md) | Rules for AI coding agents |
 
