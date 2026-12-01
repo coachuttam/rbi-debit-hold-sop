@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
 import time
 from datetime import datetime, timedelta
 from functools import partial
@@ -155,11 +156,10 @@ def _mean(runs: list[dict[str, float]], key: str) -> float:
 
 def claims(result: dict[str, Any]) -> list[str]:
     """Conditional claims the numbers support across every level (owner request, ADR-046)."""
-    levels = {
-        f"{name} {lv}": runs
-        for name, a in result["assumptions"].items()
-        for lv, runs in a["levels"].items()
-    }
+    levels: dict[str, list[dict[str, float]]] = {}
+    for name, a in result["assumptions"].items():  # the shared base level counted once
+        for lv, runs in a["levels"].items():
+            levels["base" if lv.endswith("(base)") else f"{name} {lv}"] = runs
     every_run = [r for runs in levels.values() for r in runs]
     lines = ["## Claims we can make", "",
              "Synthetic data; each claim holds over every level tested here, one assumption "
@@ -231,6 +231,12 @@ def report(result: dict[str, Any]) -> str:
 
 
 def main() -> None:
+    """Every level; `--report-only` rebuilds report.md from the saved metrics.json."""
+    out = Path(Settings().output_dir) / "sensitivity"
+    if "--report-only" in sys.argv:
+        (out / "report.md").write_text(report(json.loads((out / "metrics.json").read_text())))
+        print((out / "report.md").read_text())
+        return
     t0 = time.time()
     settings = Settings()
     cfg = load_yaml(CONFIG)

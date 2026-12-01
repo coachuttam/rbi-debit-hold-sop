@@ -39,14 +39,18 @@ Goal: for a reported fraud amount, find where the money went and how much to hol
 1. Start at the victim's debit with amount `X`, confidence `c = 1.0`.
 2. At each account, split the traced amount across outgoing transfers made **after** the inflow, using the allocation rule (config):
    - `proportional` (default): traced share = traced inflow ÷ total balance at that time
-   - `fifo`, `lifo`: order-based alternatives
+   - `fifo`, `lifo`: order-based alternatives. `lifo` is a supported bank-policy option: in the simulated tests it held no innocent account, at about 3 points less capture (ADR-046)
    - `lowest_intermediate_balance`: traced amount can't exceed the lowest balance between inflow and now
-3. Multiply confidence by `decay` per hop (e.g. 0.85) and by the traced share of the account's funds.
+3. Multiply confidence by `decay` per hop (0.85). The share-of-funds factor was removed (ADR-038): under `proportional` the amount already shrinks by that share.
 4. Stop when confidence < `min_confidence`, hops > `max_hops`, or the amount falls below `min_amount`.
 5. **Hold per account** = min(traced amount still in the account, current balance).
 6. **Likely-innocent flag:** long account history + steady genuine activity + traced share below a threshold (e.g. under 10% of inflows) → "review before holding".
 
 Outputs a `HoldProposal` per account with `trace_path`, `confidence` and reasons. The analyst sees it on the graph view.
+
+**Several complaints on one account (ADR-046):** each complaint adds its own hold line. A new line is capped at the balance minus the active lines, so the ledger total never exceeds the balance. Each complaint is released or continued on its own, and the case closes when no line is active.
+
+**Limitation: held money can still leave in the simulation.** The simulated transaction data is historical and ignores holds, so money already under a hold can still leave the account in the data. A later complaint can then find earlier lines above the current balance; this happened about 5 times a seed (ADR-046). The engine guarantees the cap only when a line is placed. In production, the core banking system enforces the hold (lien or debit freeze), so held money can't leave and the gap doesn't arise. The integration must place the hold in core banking, not only in this system's ledger.
 
 **Baseline for evaluation:** "trace every hop and hold the full disputed amount wherever found". Compare innocent accounts held and funds left usable.
 

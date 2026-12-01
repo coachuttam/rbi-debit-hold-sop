@@ -533,6 +533,10 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
   - The random draws changed (one direction draw per police line), so seed-level differences are partly new draws, not only the rule change.
 - **Data limitation found:** the simulated ledger ignores holds, so money already held can still leave the account in the data. 5.4 ± 2.2 times a seed, a later complaint found the earlier lines already above the current balance. The engine then adds nothing. The engine's guarantee is checked per placement (ledger total ≤ balance whenever a line is placed), not continuously.
 
+**Owner decisions after Step 10 review (1 Dec 2026):**
+- **Default stays proportional.** LIFO is a supported bank-policy option: set `rule: lifo` in `configs/tracing.yaml`. The trace, hold proposals and the SOP police flow all use the configured rule. On fresh seeds LIFO held 0 innocent accounts against proportional's 2.8, at 77.0% capture against 79.8%. Every innocent account proportional held was flagged for review.
+- **Held money can still leave (limitation):** the simulated ledger is historical and ignores holds, so money under a hold can still leave the account in the data. That is why later complaints sometimes find earlier lines above the balance (5.4 a seed, item 1). In production, core banking enforces the hold (lien or debit freeze), so this can't happen. The integration must place every hold in core banking. Also recorded in DESIGN §3.
+
 **Results, item 2: re-validation on fresh seeds 100-109** (1 Dec 2026, `python -m mule_sop.tracing.run --fresh` at 10d6927; `outputs/tracing/fresh_seeds/report.md`; 319 s, 308 MB):
 - **Pass rule: defaults re-validated.**
   - Proportional at 0.5 vs naive: innocent accounts 2.8 vs 41.3 per complaint and 2.4 vs 37.9 merged. Innocent ₹ about ₹0 vs ₹10.9L per complaint and ₹11.0L merged.
@@ -560,8 +564,27 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
   - Police continue share: every move is under 50%; mule ₹ released moves 36%.
   - Release days: genuine customers who explained are released in a median 7.0-8.2 days at every level, well inside the 14-day target.
 - **Within noise:** the seed sd is large for genuine ₹ held (±₹2-4.5L) and mule ₹ released (±₹5-26L), so some flagged moves sit inside one sd. The rule was set on means, and the flags stand as reported.
+- **Review flag and naive baseline per level** (owner request, rerun at 861e5c0; 45 runs, 1,962 s, 1.09 GB; workflow results unchanged, deterministic):
+  - **Review flag:** of the innocent accounts proportional holds, the likely-innocent flag catches:
+    - victims per mule [3, 8]: 11.8 of 12.6;
+    - request delay [72, 168] h: 11.0 of 11.2;
+    - base: 1.0 of 1.0.
+    Over every distinct level and seed (base counted once), it catches 139 of 144 (97%).
+  - **Advantage over naive, per seed** (innocent accounts / innocent ₹ / total ₹ held):
+    - base: 26.4 / ₹7.4L / ₹51.7L;
+    - victims [3, 8]: 29.4 / ₹11.5L / ₹52.5L; victims [25, 50]: 31.6 / ₹9.5L / ₹68.2L;
+    - delay [2, 24] h: 0.2 / ₹0.1L / ₹7.3L. Naive also holds almost no innocent account when money hasn't moved yet;
+    - delay [72, 168] h: 263.6 / ₹107.4L / ₹278.0L.
+    Proportional is better than naive on all three at every level. The advantage is smallest when requests arrive within 24 h.
+- **Claims we can make:** in `outputs/sensitivity/report.md`, generated from the numbers.
+  - Capture depends on request delay: 96% / 80% / 45%.
+  - Innocent ₹ held stays about ₹0 at every level: at most ₹1,138 in any run.
+  - Innocent accounts held depend on the assumptions, and the review flag catches 97%.
+  - Proportional is better than naive at every level.
+  - Genuine customers who explain are released in a median of at most 8.2 days.
+  - Genuine ₹ held at day 90, mule ₹ released and innocent accounts held are quoted only with the assumption they depend on.
 - **Reading:**
-  - The two headline claims that most depend on one assumption are tracing's "about 1 innocent account" and genuine-customer ₹ at day 90. Innocent accounts held rise to 11-13 when mules have few victims (traced money is a larger share of a thin account) or when requests arrive 3-7 days late. Whether the likely-innocent flag catches them was not measured in these runs. On fresh seeds it caught every one (item 2).
+  - The two headline claims that most depend on one assumption are tracing's "about 1 innocent account" and genuine-customer ₹ at day 90. Innocent accounts held rise to 11-13 when mules have few victims (traced money is a larger share of a thin account) or when requests arrive 3-7 days late. The likely-innocent flag catches 97% of them (rerun above).
   - Capture depends mainly on request delay. "80% capture" holds only for 2-72 h requests.
 
 ## Pending

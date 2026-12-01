@@ -37,3 +37,8 @@ def test_claims_are_conditional_and_uniform_over_levels() -> None:
     assert "96% at [2, 24], 80% at [2, 72] (base)" in text
     assert "not uniform" in text  # one level where naive is not worse
     assert "mule ₹ released" in text and "Claims we can make" in text
+    result["assumptions"]["victims"]["levels"]["[8, 25] (base)"] = [run(innocent_accounts_held=2)]
+    result["assumptions"]["request_delay_hours"]["levels"]["[2, 72] (base)"] = [
+        run(innocent_accounts_held=2)
+    ]
+    assert "catches 3 of 4" in "\n".join(claims(result))  # base (2) counted once, + 1 + 1
