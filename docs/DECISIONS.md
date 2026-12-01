@@ -721,6 +721,10 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Test:** `tests/test_readonly_repos.py` imports the bridges under a temporary cache prefix and asserts nothing from aml-pipeline was written. A direct import writes `.pyc` files under the same prefix, so the test can catch a regression.
 - **Leftover:** an existing `../aml-pipeline/src/__pycache__` from earlier imports; the owner deletes it.
 
+**E. Tests and dead code:**
+- **Smoke tests:** `tests/test_run_smoke.py` covers `sensitivity.main`, `gnn_eval.powered_main` / `confirm_main` and `app.prepare.main`. Only the heavy step (world simulation, seed runs) is faked; config, orchestration, claim computation and file writing run for real.
+- **Dead code removed:** the STR draft Markdown read the app never showed, and `Bundle.cases_for_request`.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

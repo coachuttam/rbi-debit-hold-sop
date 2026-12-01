@@ -97,7 +97,6 @@ def test_bundle_round_trip_and_missing_bundle_says_how_to_build_it(
 ) -> None:
     b = load_bundle(out)
     assert b.case("CASE000001")["account_id"] == "M1" and b.request("REQ2")["txn_id"] == "T9"
-    assert [c["case_id"] for c in b.cases_for_request("REQ1")] == ["CASE000001"]
     with pytest.raises(BundleMissing, match="mule_sop.app.prepare"):
         load_bundle(tmp_path_factory.mktemp("empty"))
 

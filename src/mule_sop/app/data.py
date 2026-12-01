@@ -120,9 +120,6 @@ class Bundle:
     def request(self, request_id: str) -> dict[str, Any]:
         return next(r for r in self.requests if r["request_id"] == request_id)
 
-    def cases_for_request(self, request_id: str) -> list[dict[str, Any]]:
-        return [c for c in self.cases if any(x["source_id"] == request_id for x in c["lines"])]
-
 
 def load_bundle(output_dir: Path) -> Bundle:
     folder = output_dir / "app"
@@ -221,9 +218,6 @@ def str_files(output_dir: Path, case_id: str) -> dict[str, Any] | None:
     saved = json.loads(ckpt.read_text())
     return {
         "referral_md": referral.read_text(),
-        "draft_md": (folder / f"{case_id}_str_draft.md").read_text()
-        if (folder / f"{case_id}_str_draft.md").exists()
-        else "",
         "package": saved["package"],
         "draft": saved["draft"],
         "time_to_ready": saved.get("time_to_ready"),
