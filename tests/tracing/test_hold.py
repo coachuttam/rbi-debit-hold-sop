@@ -94,3 +94,13 @@ def test_a_fan_in_burst_is_not_steady_activity() -> None:
     opened = {"OLDMULE": T0 - pd.Timedelta(days=1_000)}
     (h,) = hold_proposals(r, lg, opened, "R", at(10), P)
     assert not h.likely_innocent  # old account, small traced share, but no steady history
+
+
+def test_lifo_is_a_configurable_bank_policy_option() -> None:
+    from pathlib import Path
+
+    from mule_sop.tracing.hold import load_tracing_params
+
+    p = load_tracing_params(Path(__file__).resolve().parents[2] / "configs/tracing.yaml")
+    assert p.rule == "proportional" and "lifo" in p.rules  # default stays proportional
+    assert p.model_copy(update={"rule": "lifo"}).trace_settings().rule == "lifo"

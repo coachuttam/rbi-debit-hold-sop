@@ -109,6 +109,7 @@ class MergedHolds:
     def __init__(self) -> None:
         self.held: dict[str, float] = {}
         self.lines: dict[str, int] = {}
+        self.flagged: set[str] = set()  # accounts with a line flagged likely innocent
         self.out = {"tainted_held": 0.0, "innocent_inr_held": 0.0, "held_inr": 0.0,
                     "cut_by_cap": 0.0, "tainted_in_system": 0.0}  # fmt: skip
 
@@ -134,6 +135,8 @@ class MergedHolds:
             self.out["held_inr"] += line
             self.held[a] = prior + line
             self.lines[a] = self.lines.get(a, 0) + 1
+            if h.likely_innocent:
+                self.flagged.add(a)
 
     def summary(self, labels: pd.Series) -> dict[str, float]:
         out = dict(self.out)
@@ -144,5 +147,8 @@ class MergedHolds:
         out["innocent_accounts_held"] = float(
             sum(labels.get(a) != Label.MULE.value for a in self.held)
         )
+        out["innocent_flagged"] = float(
+            sum(labels.get(a) != Label.MULE.value for a in self.held if a in self.flagged)
+        )  # innocent accounts the "likely innocent" review flag catches
         out["multi_complaint_accounts"] = float(sum(n >= 2 for n in self.lines.values()))
         return out

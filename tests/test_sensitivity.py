@@ -1,6 +1,6 @@
 """Sensitivity helpers (ADR-046 item 3)."""
 
-from mule_sop.sensitivity import METRICS, flags, with_value
+from mule_sop.sensitivity import EXTRA, METRICS, claims, flags, with_value
 
 
 def test_with_value_sets_a_deep_copy() -> None:
@@ -10,7 +10,7 @@ def test_with_value_sets_a_deep_copy() -> None:
 
 
 def run(**kw: float) -> dict[str, float]:
-    base = {k: 1.0 for k, _, _ in METRICS} | {"genuine_release_days": 7.0}
+    base = {k: 1.0 for k, _, _ in METRICS + EXTRA} | {"genuine_release_days": 7.0}
     return base | kw
 
 
@@ -22,3 +22,18 @@ def test_flags_large_moves_and_the_release_target() -> None:
     assert not any(f.startswith("tracing capture") for f in out)  # 10% move: not flagged
     levels["high"] = [run(mule_released=2.0)]
     assert any(f.startswith("mule ₹ released") for f in flags(levels, "base", flag))
+
+
+def test_claims_are_conditional_and_uniform_over_levels() -> None:
+    delay = {"[2, 24]": [run(capture=0.96)], "[2, 72] (base)": [run(capture=0.8)]}
+    result = {
+        "seeds": [1],
+        "assumptions": {
+            "request_delay_hours": {"levels": delay, "flags": ["mule ₹ released: moves"]},
+            "victims": {"levels": {"x": [run(adv_held_inr=-1.0)]}, "flags": []},
+        },
+    }
+    text = "\n".join(claims(result))
+    assert "96% at [2, 24], 80% at [2, 72] (base)" in text
+    assert "not uniform" in text  # one level where naive is not worse
+    assert "mule ₹ released" in text and "Claims we can make" in text

@@ -57,8 +57,9 @@ def test_merged_holds_cap_at_balance_and_count_each_account_once() -> None:
     from mule_sop.tracing.evaluate import MergedHolds
 
     def hold(account: str, amount: float) -> HoldProposal:
+        flag = account == "SHOP"
         return HoldProposal(account_id=account, amount=amount, trace_path=[account],
-                            confidence=1, reasons=[])  # fmt: skip
+                            confidence=1, reasons=[], likely_innocent=flag)  # fmt: skip
 
     labels = pd.Series({"M": "mule", "SHOP": "normal"})
     every = pd.Series({"M": 1200.0, "SHOP": 300.0})
@@ -71,3 +72,4 @@ def test_merged_holds_cap_at_balance_and_count_each_account_once() -> None:
     assert s["tainted_held"] == 1200.0 and s["innocent_inr_held"] == 100.0  # SHOP 400 - 300
     assert s["accounts_held"] == 2 and s["innocent_accounts_held"] == 1
     assert s["multi_complaint_accounts"] == 1 and s["capture"] == pytest.approx(1.0)
+    assert s["innocent_flagged"] == 1  # SHOP: innocent and flagged for review

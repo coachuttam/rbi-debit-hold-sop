@@ -1,7 +1,9 @@
 # Fund tracing + hold calculator (C), DESIGN.md §3. Model choices for a synthetic prototype,
 # NOT regulatory values; the hold scope comes from configs/policy/ (hold.default_scope, R3).
 
-rule: proportional               # default allocation rule (ADR-036)
+rule: proportional               # default allocation rule (ADR-036; re-validated on fresh seeds, ADR-046)
+                                 # bank-policy option: set `lifo` to hold no innocent account in the
+                                 # simulated tests at about 3 points less capture (ADR-046); any rule in `rules` works
 rules: [proportional, fifo, lifo, lowest_intermediate_balance]   # all evaluated
 decay: 0.85                      # confidence multiplier per hop
 min_confidence: 0.5              # stop below this confidence; decay-only, so ~hop 5 (picked from the floor trade-off, ADR-038)
