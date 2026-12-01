@@ -15,7 +15,7 @@ from mule_sop.detection.gnn_eval import (
     score_with,
     separation,
 )
-from mule_sop.detection.params import GnnFusionSettings, PoweredSettings
+from mule_sop.detection.params import ConfirmSettings, GnnFusionSettings, PoweredSettings
 
 D1, D2 = pd.Timestamp("2022-09-10"), pd.Timestamp("2022-09-11")
 S = GnnFusionSettings(
@@ -32,6 +32,9 @@ S = GnnFusionSettings(
         claim_budget=0.5,
         bootstrap_draws=10,
         bootstrap_seed=0,
+    ),
+    confirm=ConfirmSettings(
+        test_seeds_from=3, test_seeds_to=3, claim_budget=0.5, bootstrap_draws=10, bootstrap_seed=0
     ),
 )
 
@@ -136,6 +139,8 @@ def test_add_arms_neutral_when_gnn_missing_and_rank_average_in_unit_range() -> N
     assert out.loc[0, "score_a"] > 0 > out.loc[1, "score_a"]
     assert out.loc[2, "score_b"] == pytest.approx((1.0 + 0.5) / 2)  # top behaviour, neutral GNN
     assert out["score_b"].between(0, 1).all()
+    assert out.loc[2, "score_c"] == pytest.approx((2 / 3 + 0.5) / 2)  # tied fused, neutral GNN
+    assert out.loc[0, "score_c"] > out.loc[1, "score_c"]  # same fused rank, higher GNN wins
 
 
 def test_bootstrap_gain_clusters_accounts_and_brackets_the_point_estimate() -> None:
@@ -151,3 +156,5 @@ def test_bootstrap_gain_clusters_accounts_and_brackets_the_point_estimate() -> N
     assert 0 < lo < gain < hi
     flat = units.assign(a_fused_gnn=False)
     assert bootstrap_gain(flat, "a_fused_gnn", 500, 0) == (0.0, 0.0, 0.0)
+    vs = units.assign(fused_no_gnn=units["a_fused_gnn"], behaviour=True)
+    assert bootstrap_gain(vs, "a_fused_gnn", 500, 0, baseline="fused_no_gnn") == (0.0, 0.0, 0.0)

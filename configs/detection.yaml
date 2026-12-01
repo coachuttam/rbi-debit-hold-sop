@@ -101,3 +101,9 @@ gnn_fusion:                      # Step 8a (ADR-044): GNN in IBM-track fusion on
     claim_budget: 0.005          # bootstrap CI of the pooled recall gain at this budget
     bootstrap_draws: 10000
     bootstrap_seed: 0
+  confirm:                       # pre-registered confirmatory test (ADR-044, plan c618d20)
+    test_seeds_from: 67          # fresh seeds 67..89; 42-66 are seen
+    test_seeds_to: 89
+    claim_budget: 0.005          # baseline fused without GNN vs (c) fused + rank-averaged GNN
+    bootstrap_draws: 10000
+    bootstrap_seed: 0
