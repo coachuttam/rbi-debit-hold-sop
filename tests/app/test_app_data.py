@@ -514,3 +514,17 @@ def test_complaints_mis_page_shows_the_68_9_counts(
     at = AppTest.from_function(run_page, args=("complaints_page",), default_timeout=30).run()
     text = " ".join(m.value for m in at.markdown)
     assert not at.exception and "Acknowledged on receipt" in text and "68(9)" in text
+
+
+def test_held_vs_reported_shows_the_exact_ratio(out: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from streamlit.testing.v1 import AppTest
+
+    from mule_sop.app import views
+
+    monkeypatch.setenv("OUTPUT_DIR", str(out))
+    views.bundle.clear()
+    at = AppTest.from_function(run_page, args=("police_page",), default_timeout=30).run()
+    ratios = re.findall(r"= (\d+\.\d+)×", " ".join(m.value for m in at.markdown))
+    assert ratios and all(len(r.split(".")[1]) == 2 for r in ratios)  # e.g. 0.97×, not 1.0×

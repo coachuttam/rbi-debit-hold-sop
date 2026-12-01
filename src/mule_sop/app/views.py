@@ -462,7 +462,7 @@ def comparison(b: Bundle, request_id: str, moment: str, key: str) -> None:
             card("Innocent ₹ sent to review", inr(ours["innocent_review_inr"]), "not held" + extra)
         with c3:
             card("Total held vs reported",
-                 f"{inr(ours['held_inr'])} = {ours['held_inr'] / reported:.1f}×",
+                 f"{inr(ours['held_inr'])} = {ours['held_inr'] / reported:.2f}×",
                  f"reported {inr(reported)}; {inr(ours['review_inr'])} more sent to "
                  "review")  # fmt: skip
         trace_table(view["ours"], review_step=True)
@@ -477,7 +477,7 @@ def comparison(b: Bundle, request_id: str, moment: str, key: str) -> None:
                  f"of {inr(naive['total_inr'])} on {naive['accounts']:.0f} accounts")  # fmt: skip
         with c3:
             card("Total held vs reported",
-                 f"{inr(naive['held_inr'])} = {naive['held_inr'] / reported:.1f}×",
+                 f"{inr(naive['held_inr'])} = {naive['held_inr'] / reported:.2f}×",
                  f"reported {inr(reported)}; on {naive['accounts']:.0f} accounts")  # fmt: skip
         trace_table(view["naive"], review_step=False)
     for which, title in (("ours", "Ours: proportional"), ("naive", "Naive tracing")):
