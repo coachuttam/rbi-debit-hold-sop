@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 """The only module allowed to import aml-pipeline's `src.*` (ADR-001).
 
 aml-pipeline (~/aml-pipeline, read-only) is put on the path by
@@ -20,6 +21,13 @@ Reused (aml-pipeline paths):
 """
 
 from __future__ import annotations
+
+import sys
+
+# aml-pipeline is read-only (CLAUDE.md): importing it must not write .pyc files into its tree.
+# Set before the first `src` import and left on, because some `src` modules import others
+# lazily later (ADR-048 D).
+sys.dont_write_bytecode = True  # the `src` imports below must follow this line
 
 from src.data import (
     COLUMN_NAMES,

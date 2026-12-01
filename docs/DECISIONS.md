@@ -716,6 +716,11 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Tests:** in `tests/workflow/test_engine.py`. The old test asserting "stays EDD_IN_PROGRESS" was rewritten to the approved behaviour.
 - **Not rerun:** the 90-day simulation outputs (ADR-046) predate this change.
 
+**D. Read-only old repos:**
+- **No .pyc writes:** both `_compat` bridges set `sys.dont_write_bytecode = True` before the first `src` import and leave it on, because some `src` modules import others lazily. Python then writes no `.pyc` into `../aml-pipeline`. Our own modules imported afterwards aren't cached either; existing caches are still read.
+- **Test:** `tests/test_readonly_repos.py` imports the bridges under a temporary cache prefix and asserts nothing from aml-pipeline was written. A direct import writes `.pyc` files under the same prefix, so the test can catch a regression.
+- **Leftover:** an existing `../aml-pipeline/src/__pycache__` from earlier imports; the owner deletes it.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
