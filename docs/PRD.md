@@ -5,9 +5,9 @@
 
 ## 1. Summary
 
-An add-on to Azentio AMLOCK that turns a mule alert into a debit hold the bank can defend to a regulator. It is built for the RBI's final directions on suspected money mule accounts (issued 27 Nov 2026, effective 1 Jul 2027).
+An add-on to Azentio AMLOCK that turns a mule alert into a debit hold the bank can defend to a regulator. It is built for the RBI's final directions on highly suspicious accounts and transactions (money mules, accounts used on the customer's own behalf, terrorist financing): the Know Your Customer Second Amendment Directions, 2026 (RBI/2026-27/311, DoR.AML.REC.No.263; issued 27 Nov 2026, effective 1 Jul 2027). The same rules are issued for commercial, small finance (RBI/2026-27/312), local area, regional rural (RBI/2026-27/314), urban co-operative and payments banks. This prototype implements the mule case.
 
-Banks must identify highly suspicious transactions and accounts using objective parameters, place holds only with a high degree of suspicion and higher-level approval, avoid mechanical account-level holds, and follow fixed deadlines (7-day explanation, 7-day decision, day-31 release after police referral). Detection tools such as RBI's MuleHunter.AI score accounts; their public material doesn't describe running this response.
+Banks must identify highly suspicious transactions and accounts using objective parameters, place holds only with a high degree of suspicion and higher-level approval, avoid mechanical account-level holds, and follow fixed deadlines (explanation within 7 days of the hold; referral to the Jurisdictional Police Authority if there's no response within 7 days of the notice; decision within 7 days of the explanation; on day 31 after the referral, release only with no direction and a satisfactory EDD, otherwise the hold continues under inoperative-account rules). Detection tools such as RBI's MuleHunter.AI score accounts; their public material doesn't describe running this response.
 
 **Pitch:** MuleHunter gives a score. This module turns the score into a lawful, explainable, auditable action without freezing innocent customers.
 
@@ -98,8 +98,14 @@ Rules for all components: maker-checker approval; explanations on every flag; re
 CEO meeting follows the working demo.
 
 **Roadmap (deferred, not in the demo):**
+- **Legacy-hold review** (footnote 1 of the directions): banks may review holds placed before the SOP and align them. Planned as a bulk review screen over existing holds (REGULATORY.md R14).
 - **8b, GNN fine-tune on the simulated mule graph** (ADR-045). Deferred for two reasons. The GNN added no measurable recall over fusion on the IBM track (fresh-seed confirmatory test, ADR-044). And on the simulated track a probe using only the simulator's planted timing scores AUC 0.97 (ADR-034), so graph results there would be hard to trust. The GNN stays off in production fusion.
 
 ## 10. Risks and open questions
+
+**Known limitations:**
+- **Audit log:** tamper-evident, not tamper-proof. The hash chain has no key, so someone with write access to the database could rebuild it. Production needs HMAC with an external key plus WORM storage or external anchoring (DESIGN §4).
+- **GNN notebook:** its Colab downloads aren't pinned (micromamba "latest", repo at HEAD, unhashed wheels); see `notebooks/README.md`.
+- **Simulated ledger:** it ignores holds, so held money can still leave in the data. In production, core banking enforces the hold (DESIGN §3).
 
 See the live PRD. Key items: build from the official RBI text, not summaries; avoid wrong holds; many Indian banks use other core systems (API integration); synthetic data realism; ask Azentio about Kastle/iMAL hold APIs and any existing CFCFRMS integration.

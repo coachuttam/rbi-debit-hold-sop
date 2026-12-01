@@ -1,10 +1,10 @@
 # Policy profile: India, RBI amendment directions on suspected money mule accounts
-# Issued 27 Nov 2026, effective 1 Jul 2027. Rule IDs (R1..R14) refer to docs/REGULATORY.md.
-# Values marked VERIFY must be checked against the official RBI PDF before use.
+# Issued 27 Nov 2026, effective 1 Jul 2027. Rule IDs (R1..R20) refer to docs/REGULATORY.md.
+# Verified by the owner against the official RBI PDF (RBI/2026-27/311, DoR.AML.REC.No.263) on 1 Dec 2026.
 
 profile: india_rbi_2026
 effective_from: 2027-07-01
-applies_to: [commercial_bank, local_area_bank, urban_cooperative_bank, payments_bank]
+applies_to: [commercial_bank, small_finance_bank, local_area_bank, regional_rural_bank, urban_cooperative_bank, payments_bank]
 
 detection:
   min_transaction_amount_inr: 0        # final text sets no threshold (draft had 1000); bank policy may add one
@@ -21,7 +21,7 @@ hold:                                  # R3
   account_level_requires_reason: true
 
 notice:                                # R4
-  digital_deadline_hours: 4            # "promptly" (final text): bank's interpretation, 4 h after the hold. VERIFY against official text
+  digital_deadline_hours: 4            # bank policy: RBI says "promptly" (68(3)) with no hour limit
   physical_deadline: end_of_next_working_day
   must_include: [reasons, removal_process, officer_contact, explanation_request]
 
