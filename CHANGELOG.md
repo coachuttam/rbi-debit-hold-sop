@@ -5,7 +5,7 @@
 Live-demo readiness.
 
 ### Added
-- **Committed demo bundle** `demo_data/` (about 4 MB, synthetic): cases, requests, grievances, an audit chain, 20 referral packages and STR drafts, and the evidence reports. Label-revealing account ids are replaced by neutral ids before writing. Built by `python -m mule_sop.app.demo_data`.
+- **Committed demo bundle** `demo_data/` (about 1 MB, synthetic, every file at most 1 MB): a sample of 70 of the 315 simulated cases (every case with a draft, the demo cases and a sample of each outcome) with their requests, grievances and audit chain, 20 referral packages and STR drafts, and the evidence reports. Label-revealing account ids are replaced by neutral ids before writing. Built by `python -m mule_sop.app.demo_data`.
 - **Fallback:** the app reads `outputs/` when it holds a complete bundle, else `demo_data/`, so a fresh clone runs every page and the 9 demo steps.
 - **The 20 synthetic STR drafts** in `outputs/str/` are tracked (allowlist; checkpoints stay ignored). Drafts now load without checkpoints.
 - **`requirements.txt`** for Streamlit Community Cloud or any host (app dependencies only).

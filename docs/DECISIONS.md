@@ -809,7 +809,7 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 
 ## ADR-051: Committed demo bundle and hosting (v1.0.1, 1 Dec 2026)
 **Why:** a fresh clone or a hosted copy had no bundle (outputs/ is ignored), so the app stopped at "run prepare", and step 8 needed drafting checkpoints.
-**Decision:** commit a slim bundle in `demo_data/` (at most 5 MB), built from `outputs/` by `python -m mule_sop.app.demo_data`. The app reads `outputs/` when it holds a complete bundle, else `demo_data/`.
+**Decision:** commit a slim bundle in `demo_data/` (at most 5 MB, each file at most 1 MB: 70 of the 315 cases, chosen as drafted, demo and a per-outcome sample), built from `outputs/` by `python -m mule_sop.app.demo_data`. The app reads `outputs/` when it holds a complete bundle, else `demo_data/`.
 - **No raw ids:** label-revealing account ids are replaced by the neutral display ids before writing; the audit chain is rebuilt over the masked events, so `verify()` still passes. Raw model output is left out.
 - **Drafts without checkpoints:** `str_files` reads `<case>_referral.json` + `<case>_str_draft.json` when no checkpoint exists. The 20 drafts in `outputs/str/` are tracked; checkpoints stay ignored.
 - **Listening address:** `localhost` stays in `.streamlit/config.toml` (ADR-048). Hosting overrides it at launch (`STREAMLIT_SERVER_ADDRESS`), and only with the synthetic demo bundle.

@@ -111,7 +111,7 @@ streamlit run src/mule_sop/app/main.py    # localhost only; "Demo mode" is the 9
 
 **Ollama is optional.** It is needed only for live STR drafting and `scripts/run_str_eval.sh` (local model `aml-student-typology2`; `OLLAMA_HOST` must be local). The app, the tests and the report docs run without it, using pre-generated drafts. The app hides "Generate live" when no local Ollama answers.
 
-**Demo without any setup.** A fresh clone runs the app on the committed demo bundle in `demo_data/` (synthetic, about 4 MB, neutral account ids): `pip install -r requirements.txt` then `streamlit run src/mule_sop/app/main.py`. The app uses `outputs/` instead once `python -m mule_sop.app.prepare` has built a full bundle there; `python -m mule_sop.app.demo_data` rebuilds `demo_data/` from it.
+**Demo without any setup.** A fresh clone runs the app on the committed demo bundle in `demo_data/` (synthetic, about 1 MB, neutral account ids; 70 of the 315 simulated cases): `pip install -r requirements.txt` then `streamlit run src/mule_sop/app/main.py`. The app uses `outputs/` instead once `python -m mule_sop.app.prepare` has built a full bundle there; `python -m mule_sop.app.demo_data` rebuilds `demo_data/` from it.
 
 **Hosting.** The server listens on localhost only (`.streamlit/config.toml`). To host the demo bundle, override at launch, never in the file: `STREAMLIT_SERVER_ADDRESS=0.0.0.0 streamlit run src/mule_sop/app/main.py`. On Streamlit Community Cloud, use `requirements.txt` (Python 3.12) with entry point `src/mule_sop/app/main.py`; Cloud manages the server address.
 
