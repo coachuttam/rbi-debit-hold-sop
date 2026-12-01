@@ -97,6 +97,9 @@ Rules for all components: maker-checker approval; explanations on every flag; re
 
 CEO meeting follows the working demo.
 
+**Roadmap (deferred, not in the demo):**
+- **8b, GNN fine-tune on the simulated mule graph** (ADR-045). Deferred for two reasons. The GNN added no measurable recall over fusion on the IBM track (fresh-seed confirmatory test, ADR-044). And on the simulated track a probe using only the simulator's planted timing scores AUC 0.97 (ADR-034), so graph results there would be hard to trust. The GNN stays off in production fusion.
+
 ## 10. Risks and open questions
 
 See the live PRD. Key items: build from the official RBI text, not summaries; avoid wrong holds; many Indian banks use other core systems (API integration); synthetic data realism; ask Azentio about Kastle/iMAL hold APIs and any existing CFCFRMS integration.

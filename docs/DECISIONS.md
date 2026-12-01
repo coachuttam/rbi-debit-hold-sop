@@ -477,9 +477,51 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Pre-registered claim** (pooled recall gain at 0.5%, 95% clustered bootstrap, 10,000 draws): fused without GNN 0.162, (c) 0.191, gain +0.029 [-0.025, +0.084]: **no claim** (the interval includes 0).
 - **Precision (context only, correlated across seeds):** at 0.5%, 0.051 → 0.058; at 1%, 0.051 → 0.042.
 - **Reading:** on fresh seeds, adding the rank-averaged GNN to the fused score shows no gain that can be distinguished from zero. The direction is mixed by budget (up at 0.5%, down at 0.1% and 1%). Per the plan, `fusion.components.gnn` stays off.
+## ADR-045: GNN testing stopped; 8b (GNN fine-tune on the simulated mule graph) deferred to the roadmap (1 Dec 2026)
+**Decision (owner):** GNN testing ends with the confirmatory test (ADR-044); no further variants. `fusion.components.gnn` stays off in production. Step 8b, fine-tuning the GNN on the simulated mule graph, moves to the roadmap and is not built in this demo.
+**Why:**
+- **No measurable gain on IBM:** on fresh seeds 67-89, fusion plus the rank-averaged GNN gained +0.029 recall at 0.5% over fusion alone, CI [-0.025, +0.084] (ADR-044).
+- **Simulated graph not trustworthy for this:** on the simulated track, a construction probe using only the simulator's planted timing scores AUC 0.97 (ADR-034). A graph model trained and tested there would mostly learn the simulator's construction, so its results would be hard to trust.
+**Revisit when:** real or more realistic labelled graph data is available (a simulator whose planted cues no longer separate mules).
+
+## ADR-046: Step 10 plan, tracing and workflow quality pass (1 Dec 2026, written before any code or run)
+**1. Merged holds across complaints, end to end.**
+- **Gap today:** tracing scores each complaint alone (ADR-038), so an account hit by several complaints is counted once per complaint. In the 90-day simulation a police direction releases or continues every line of a case at once, though each direction belongs to one complaint.
+- **Change:**
+  - Tracing evaluation adds a merged view per seed: at each request's receipt, the account's held total is the sum of its complaints' lines, capped at the balance in arrival order (first complaint first). This is the same rule as the engine's ledger: a new line is capped at balance minus active lines. It is scored against that account's true taint from all complaints: tainted ₹ held, innocent ₹ held, innocent accounts held. It also reports how many accounts have 2 or more complaints, and the ₹ cut by the cap.
+  - The engine gets `authority_direction(..., source_id=...)`: a direction on one complaint releases or continues only that complaint's line. The case leaves the held states only when no active line remains. The current whole-case direction stays for directions without a complaint id.
+  - The simulation draws police directions per complaint (police lines), not per case. Bank-alert lines keep whole-case outcomes.
+- **Checks:** a ledger invariant (total of active lines ≤ balance at each placement) is asserted in the simulation. Tests cover a two-complaint account: both lines placed with the cap, one complaint released, the other still held, and the case's state and day-90 money correct.
+- **Rerun:** the 90-day SOP simulation (seeds 42-46, normal, stress and no-reminder runs) is rerun and compared with ADR-042. Changes in end states and money are explained, not tuned.
+
+**2. Re-validation of tracing defaults on fresh seeds** (pre-registered here).
+- **Defaults under test:** `rule: proportional`, `min_confidence: 0.5`, both chosen on seeds 42-46 (ADR-038).
+- **Fresh seeds:** 100-109 (10 seeds), never used by tracing or the workflow simulation. Simulator config is unchanged.
+- **Reported** (mean ± sd over seeds, sums over requests, per-complaint and merged views): capture, innocent ₹ held, innocent accounts held and accounts held for proportional at 0.5, every other rule, the floors 0.3/0.2/0.05, and the naive baseline. The delay scenarios (day 0/3/7) are also reported.
+- **Pass rule, fixed now:** the defaults are re-validated if, on the fresh seeds, both hold:
+  - proportional at 0.5 holds fewer innocent accounts and less innocent ₹ than naive;
+  - no other rule or floor beats it on capture by more than 2 points while holding no more innocent accounts.
+  Otherwise the result is reported to the owner. Nothing is changed automatically.
+
+**3. Sensitivity analysis of simulator assumptions.**
+- **Method:** one assumption at a time. Everything else stays at the current config, on seeds 42-46. Each level is a full rerun of the world (where it affects the world), tracing and the 90-day SOP simulation (normal run).
+- **Assumptions and levels** (current value in bold):
+  - Customer reply rates, genuine group's genuine/partial/none: 0.55/0.25/0.20, **0.75/0.15/0.10**, 0.90/0.07/0.03. Mule reply rates are unchanged.
+  - Police continue-order rate (`continue_share`): 0.5, **0.8**, 0.95.
+  - Victims per mule (`fan_in_senders`): [3, 8], **[8, 25]**, [25, 50].
+  - Police request delay (`report_delay_hours`): [2, 24], **[2, 72]**, [72, 168].
+- **Outputs per level:**
+  - from tracing (proportional, merged view): capture, innocent ₹ held, innocent accounts held;
+  - from the 90-day SOP run: genuine-customer ₹ held at day 90 and mule ₹ released.
+  - Reply rates and the continue-order rate don't change the world, so their tracing outputs are unchanged by construction and are shown as such.
+- **Flag rule, fixed now:** a headline result is flagged "assumption-dependent" if, over one assumption's range, it moves by more than 50% of its base value or crosses a stated target. The targets are 0 innocent accounts and genuine customers released within 14 days. Each flag names the assumption.
+- **Output:** `python -m mule_sop.sensitivity` writes `outputs/sensitivity/report.md` and `metrics.json`. Results and flags go into this ADR.
+
+**Order:** 1, then 2, then 3. The full suite (pytest exit 0) runs before each commit. Nothing is pushed until the owner reviews.
+
 ## Pending
-- Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
+- Tracing: merge holds across complaints on one account (Step 10, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
 - Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
-- GNN in fusion: IBM track first, held-out test period with as-of graphs (ADR-044); off in production (confirmatory test on seeds 67-89: no claim); simulated graph later (ADR-023).
+- GNN in fusion: IBM track first, held-out test period with as-of graphs (ADR-044); off in production (confirmatory test on seeds 67-89: no claim). GNN testing stopped; 8b (simulated-graph fine-tune) is on the roadmap (ADR-045).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).
