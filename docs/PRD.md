@@ -1,6 +1,6 @@
 # PRD: AMLOCK Mule SOP Module
 
-**Owner:** Uttam Kumar · **Status:** prototype · **Updated:** 30 Nov 2026
+**Owner:** Uttam Kumar · **Status:** prototype complete; RBI rules verified against RBI/2026-27/311 · **Updated:** 1 Dec 2026
 **Live version:** https://claude.ai/artifact/Qwaac4LLU7zXQ5iDu2r9RV (this file mirrors it for the repo)
 
 ## 1. Summary
@@ -96,6 +96,11 @@ Rules for all components: maker-checker approval; explanations on every flag; re
 4. Dashboard; evaluation against baselines; demo story.
 
 CEO meeting follows the working demo.
+
+**Status (1 Dec 2026):** built end to end on synthetic data (ADR-001 to ADR-050):
+- **Done:** detection (A, B), tracing and hold calculator (C), SOP engine with the verified 68(x) clocks (D), notices (E), audit store and 50(1A) export (F), referral packages and STR drafts (G), grievances with the 68(9) MIS (H), and the offline demo app.
+- **Changed:** the GNN was tested and stays off (ADR-044/045); the BAF onboarding model waits for data.
+- **Results:** `docs/REPORT.md`. Claims: `docs/CLAIMS.md`.
 
 **Roadmap (deferred, not in the demo):**
 - **Legacy-hold review** (footnote 1 of the directions): banks may review holds placed before the SOP and align them. Planned as a bulk review screen over existing holds (REGULATORY.md R14).

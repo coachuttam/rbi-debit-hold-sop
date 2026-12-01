@@ -44,18 +44,26 @@ Both are imported as packages, never modified from here.
 git clone https://github.com/coachuttam/amlock-mule-sop.git
 cd amlock-mule-sop
 uv venv --python 3.12.12 .venv && source .venv/bin/activate   # ADR-011
-uv pip install -e ".[dev,pipeline]"
+uv pip install -e ".[dev,pipeline,app]"
 scripts/link_old_repos.sh       # .pth link to ~/aml-pipeline (ADR-001)
 scripts/link_libomp.sh          # LightGBM uses sklearn's bundled libomp (ADR-015, macOS)
-cp .env.example .env            # edit paths; never commit .env
-pytest -q                       # all tests must pass
+cp .env.example .env            # edit paths; never commit .env (OLLAMA_HOST must be local)
+pytest -q                       # all tests must pass (exit code 0)
 ruff check . && ruff format .   # lint + format
 mypy src                        # type check
-python -m mule_sop.simulator.run   # small local run on the capped HI-Small sample
-python -m mule_sop.detection.run   # train + evaluate detection (A + B) vs rules baseline
-python -m mule_sop.tracing.run     # fund tracing + hold calculator evaluation (C)
-python -m mule_sop.workflow.simulate   # 90-day SOP simulation (D, E, F, H)
-python -m mule_sop.reporting.str_eval  # referral packages + STR drafts on 20 cases (G; needs local Ollama)
+
+# Evaluations (synthetic data; outputs/ is git-ignored)
+python -m mule_sop.detection.run          # detection (A + B) vs rules, both tracks
+python -m mule_sop.tracing.run            # tracing + hold calculator, seeds 42-46 (C)
+python -m mule_sop.tracing.run --fresh    # pre-registered re-check on fresh seeds 100-109
+python -m mule_sop.workflow.simulate      # 90-day SOP: normal, stress, no-reminder runs (D-H)
+python -m mule_sop.sensitivity            # one assumption at a time; writes "Claims we can make"
+scripts/run_str_eval.sh                   # referral packages + STR drafts on 20 cases (G; local Ollama)
+python -m mule_sop.report_docs            # docs/REPORT.md, MODEL_CARD.md, CLAIMS.md from outputs
+
+# Offline demo app
+python -m mule_sop.app.prepare            # once, about 1 minute: demo bundle in outputs/app/
+streamlit run src/mule_sop/app/main.py    # localhost only; "Demo mode" is the 5-minute walkthrough
 ```
 
 `aml-pipeline` is linked, not pip-installed (it has no `pyproject.toml`). `aml-gnn-transfer` is used only from Colab (`notebooks/gnn_mule_scores.ipynb`). GPU work runs on Google Colab. Data lives on Google Drive, not in this repo. See [docs/DATA.md](docs/DATA.md).
@@ -70,6 +78,9 @@ python -m mule_sop.reporting.str_eval  # referral packages + STR drafts on 20 ca
 | [docs/REGULATORY.md](docs/REGULATORY.md) | RBI directions mapped to features |
 | [docs/DATA.md](docs/DATA.md) | Datasets, simulator, data rules |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision log |
+| [docs/REPORT.md](docs/REPORT.md) | Final report (generated from saved outputs) |
+| [docs/CLAIMS.md](docs/CLAIMS.md) | Pitch-safe claims with conditions and sources; retired claims |
+| [docs/MODEL_CARD.md](docs/MODEL_CARD.md) | Behaviour model, fusion, STR LLM |
 | [SECURITY.md](SECURITY.md) | Security and privacy rules |
 | [AGENTS.md](AGENTS.md) | Rules for AI coding agents |
 
