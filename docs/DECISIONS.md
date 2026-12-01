@@ -725,6 +725,10 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Smoke tests:** `tests/test_run_smoke.py` covers `sensitivity.main`, `gnn_eval.powered_main` / `confirm_main` and `app.prepare.main`. Only the heavy step (world simulation, seed runs) is faked; config, orchestration, claim computation and file writing run for real.
 - **Dead code removed:** the STR draft Markdown read the app never showed, and `Bundle.cases_for_request`.
 
+**Documented only (no code):**
+- **Audit chain:** tamper-evident, not tamper-proof. It uses unkeyed SHA-256, so anyone who can write the SQLite file can rebuild it. Production: HMAC with an external key, plus WORM storage or external anchoring of the chain heads (DESIGN §4).
+- **Colab notebook:** downloads micromamba "latest", aml-gnn-transfer at HEAD and unhashed PyG wheels. Risk and the pinning steps are in `notebooks/README.md`.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

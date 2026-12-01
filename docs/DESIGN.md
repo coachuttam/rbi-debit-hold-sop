@@ -81,6 +81,7 @@ FLAGGED → PROPOSED ──reject──► CLOSED_NO_ACTION
 - Any state can receive `AUTHORITY_DIRECTION` (police, court, tribunal) → follow it and notify the customer.
 - Timers are computed from event timestamps in **calendar days**. A daily job checks due timers and raises tasks.
 - Every transition writes an `AuditEvent` (append-only).
+- **Known limitation: tamper-evident, not tamper-proof.** Each event carries a payload SHA-256 and a chain hash, and SQLite triggers refuse UPDATE and DELETE, so `verify()` catches casual edits. The hashes have no secret key, though: anyone who can write the database file can drop the triggers and recompute the whole chain. The app's "audit chain verified" badge means intact, not proven untampered. Production: a keyed chain (HMAC with a key held outside the app, e.g. an HSM or KMS), with the log or periodic chain heads written to WORM storage or an external timestamping service (ADR-048).
 - Tests cover each deadline edge: day 6/7/8 for explanation and decision; day 30/31/32 for release.
 
 ## 5. Reporting (E, G)
