@@ -7,7 +7,7 @@
   "quality_profile": "showcase",
   "locale": "en",
   "repository": {
-   "url": "https://github.com/coachuttam/amlock-mule-sop.git",
+   "url": "https://github.com/coachuttam/rbi-debit-hold-sop.git",
    "provider": "github",
    "link_mode": "web",
    "revision": "5a1d8cf04d46725f725681dfa33a448785133863"

@@ -87,8 +87,8 @@ Full write-up: [docs/REPORT.md](docs/REPORT.md).
 ## Quick start
 
 ```bash
-git clone https://github.com/coachuttam/amlock-mule-sop.git
-cd amlock-mule-sop
+git clone https://github.com/coachuttam/rbi-debit-hold-sop.git
+cd rbi-debit-hold-sop
 uv venv --python 3.12.12 .venv && source .venv/bin/activate
 uv pip install -e ".[dev,pipeline,app]"
 scripts/link_old_repos.sh       # .pth link to ~/aml-pipeline (ADR-001)

@@ -15,6 +15,7 @@ Live-demo readiness.
 - **"Generate live" is hidden** when no local Ollama answers.
 - **Server address:** still `localhost` in `.streamlit/config.toml`; hosting overrides it at launch with `STREAMLIT_SERVER_ADDRESS`, never in the file.
 - **Package version** set to 1.0.1.
+- **Repository renamed** to `rbi-debit-hold-sop`: clone URL and diagram source links updated (local folder and the `mule_sop` package unchanged).
 
 ### Verified
 - **Fresh clone** (requirements.txt only, no LightGBM, aml-pipeline, Ollama or outputs/): every page and all 9 demo steps render headless from `demo_data/`; peak memory about 190 MB while rendering, about 90 MB for an idle server.
