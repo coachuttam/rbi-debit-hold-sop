@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import pytest
 
 from mule_sop.app.data import (
@@ -151,6 +152,18 @@ def test_demo_picks_by_rule(out: Path) -> None:
     picks = demo_picks([CASE, two], REQUESTS, out / "str")
     assert picks["case_id"] == "CASE000009" and picks["moved_2_3_hops"]
     assert picks["flagged_sentences"] == 1
+
+
+def shown_table(at: Any, i: int = 0) -> pd.DataFrame:
+    """The i-th table the app rendered (escaped HTML from views.table), as a DataFrame."""
+    import html
+    import re
+
+    tables = [m.value for m in at.markdown if '<table class="sop-table">' in m.value]
+    rows = re.findall(r"<tr>(.*?)</tr>", tables[i])
+    cells = [[html.unescape(c.replace("<wbr>", "")) for c in re.findall(r"<t[hd]>(.*?)</t[hd]>", r)]
+             for r in rows]  # fmt: skip
+    return pd.DataFrame(cells[1:], columns=cells[0])
 
 
 def run_page(name: str) -> None:
@@ -307,7 +320,7 @@ def test_tables_show_neutral_ids_for_string_dtype_columns(
     monkeypatch.setenv("OUTPUT_DIR", str(out))
     views.bundle.clear()
     at = AppTest.from_function(table_page, default_timeout=30).run()
-    assert at.dataframe[0].value.iloc[0, 0] == "ACC-0001 -> SIM-SHOP000002"
+    assert shown_table(at).iloc[0, 0] == "ACC-0001 -> SIM-SHOP000002"
 
 
 def test_deadline_status_met_missed_due_and_lapsed() -> None:
@@ -378,7 +391,7 @@ def test_queue_hides_a_constant_intake_score_and_shows_ticks(
     monkeypatch.setenv("OUTPUT_DIR", str(out))
     views.bundle.clear()
     at = AppTest.from_function(queue_page_only, default_timeout=30).run()
-    frame = at.dataframe[0].value
+    frame = shown_table(at)
     assert "intake score" not in frame.columns  # one case: the score is constant
     ext = "external score (simulated)"
     assert ext in frame.columns and frame[ext].iloc[0] == ""  # police flow: no external score
@@ -478,7 +491,7 @@ def test_demo_clocks_show_status_not_missed(out: Path, monkeypatch: pytest.Monke
     monkeypatch.setenv("OUTPUT_DIR", str(out))
     views.bundle.clear()
     at = AppTest.from_function(demo_step_page, args=(6,), default_timeout=30).run()
-    frame = at.dataframe[0].value
+    frame = shown_table(at)
     assert "status" in frame.columns and "missed" not in frame.columns
 
 
@@ -493,9 +506,9 @@ def test_queue_flow_filter_and_bank_first(out: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("OUTPUT_DIR", str(out))
     views.bundle.clear()
     at = AppTest.from_function(queue_page_only, default_timeout=30).run()
-    assert list(at.dataframe[0].value["flow"]) == ["bank", "police"]  # bank first
+    assert list(shown_table(at)["flow"]) == ["bank", "police"]  # bank first
     at.radio(key="queue-flow").set_value("police").run()
-    assert list(at.dataframe[0].value["flow"]) == ["police"]
+    assert list(shown_table(at)["flow"]) == ["police"]
 
 
 def test_complaints_mis_page_shows_the_68_9_counts(
@@ -526,5 +539,22 @@ def test_held_vs_reported_shows_the_exact_ratio(out: Path, monkeypatch: pytest.M
     monkeypatch.setenv("OUTPUT_DIR", str(out))
     views.bundle.clear()
     at = AppTest.from_function(run_page, args=("police_page",), default_timeout=30).run()
-    ratios = re.findall(r"= (\d+\.\d+)×", " ".join(m.value for m in at.markdown))
+    text = " ".join(m.value for m in at.markdown)
+    ratios = re.findall(r">(\d+\.\d+)×<", text)  # the ratio is the big value (either card)
     assert ratios and all(len(r.split(".")[1]) == 2 for r in ratios)  # e.g. 0.97×, not 1.0×
+    assert "held of ₹50,000 reported" in text  # the ₹ amounts move to the caption
+    assert views.ratio(44_387, 45_531) == "0.97×" and views.ratio(1_160_000, 45_684) == "25.4×"
+
+
+def test_users_never_see_the_widget_link_notice(out: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from streamlit.testing.v1 import AppTest
+
+    from mule_sop.app import views
+
+    monkeypatch.setenv("OUTPUT_DIR", str(out))
+    monkeypatch.setattr(views, "REUSED", False)  # as on a hosted copy
+    views.bundle.clear()
+    at = AppTest.from_function(run_page, args=("demo_page",), default_timeout=30).run()
+    shown = [e.value for e in (*at.caption, *at.markdown, *at.info, *at.warning)]
+    assert not any("not linked" in str(v) for v in shown)
+    assert any("sop-card" in str(v) for v in shown)  # wrapping cards, not st.metric

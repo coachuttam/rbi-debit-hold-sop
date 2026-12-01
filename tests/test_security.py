@@ -84,3 +84,16 @@ def test_demo_app_listens_on_localhost_only() -> None:
 
     config = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text())
     assert config["server"]["address"] == "localhost"
+
+
+def test_table_cells_stay_inert() -> None:
+    import pandas as pd
+
+    from mule_sop.app.views import table_html
+
+    markup = table_html(pd.DataFrame({"event": [PAYLOAD], "note": ["a\n\n<script>x</script>"]}))
+    assert "<img" not in markup and "<script>" not in markup  # tags escaped, never live
+    # one HTML block (no line breaks): Markdown does not parse inside it, so the link and image
+    # syntax in the payload stays plain text
+    assert markup.startswith("<div") and "\n" not in markup
+    assert "SECRET" in markup  # the words are kept, only made inert

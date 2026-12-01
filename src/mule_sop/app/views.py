@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import html
 import json
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -45,13 +47,29 @@ from mule_sop.tracing.hold import inr
 from mule_sop.workflow.records import export_record
 
 try:  # aml-pipeline's widgets via _compat (ADR-001); plain Streamlit if it isn't linked
-    from mule_sop._compat.ui import badge, kpi_card, show_table
+    from mule_sop._compat.ui import badge, kpi_card
 
     REUSED = True
 except ImportError:  # pragma: no cover - depends on the local link
-    REUSED = False
+    REUSED = False  # hosted copies: plain widgets; a log line only, never shown to users
+    logging.getLogger(__name__).info("aml-pipeline widgets not linked: plain widgets shown")
 
 REVIEW, OK, BAD = "rgba(210,153,34,0.30)", "rgba(46,160,67,0.25)", "rgba(214,39,40,0.25)"
+TABLE_ROWS, TABLE_HEIGHT = 12, 460  # longer tables scroll inside a box of this height
+LAYOUT_CSS = """<style>
+.sop-card{border:1px solid rgba(128,128,128,0.25);border-radius:10px;padding:12px 14px;
+  margin-bottom:8px;overflow-wrap:break-word}
+.sop-cards{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.sop-cards .sop-card{flex:1 1 10rem;margin-bottom:0}
+.sop-card-label{font-size:0.78rem;opacity:0.7}
+.sop-card-value{font-size:1.45rem;font-weight:650;line-height:1.25}
+.sop-card-sub{font-size:0.8rem;opacity:0.8}
+.sop-table{width:100%;border-collapse:collapse;font-size:0.875rem;margin-bottom:8px}
+.sop-table-wrap{overflow-x:auto}
+.sop-table th,.sop-table td{border-bottom:1px solid rgba(128,128,128,0.2);padding:6px 8px;
+  text-align:left;vertical-align:top;overflow-wrap:break-word}
+.sop-table th{font-weight:600;opacity:0.8}
+</style>"""
 
 
 # -- shared ---------------------------------------------------------------------------------
@@ -99,6 +117,7 @@ def banner() -> None:
         f"{BANNER}</div>",
         unsafe_allow_html=True,
     )
+    st.markdown(LAYOUT_CSS, unsafe_allow_html=True)
 
 
 def d() -> Display:
@@ -107,11 +126,28 @@ def d() -> Display:
 
 
 def card(label: str, value: str, sub: str = "") -> None:
+    """Label, big value and context line; text wraps instead of being cut with an ellipsis."""
     value, sub = d().text(value), d().text(sub)
     if REUSED:
         kpi_card(label, value, sub)
-    else:
-        st.metric(label, value, help=sub or None)
+    else:  # the same card as aml-pipeline's, escaped (st.metric cuts long values)
+        st.markdown(
+            f'<div class="sop-card"><div class="sop-card-label">{html.escape(label)}</div>'
+            f'<div class="sop-card-value">{html.escape(value)}</div>'
+            f'<div class="sop-card-sub">{html.escape(sub)}</div></div>',
+            unsafe_allow_html=True,
+        )
+
+
+def card_row(cards: list[tuple[str, str, str]]) -> None:
+    """Cards in a row that wraps onto a new line when narrow (no cut or squeezed text)."""
+    body = "".join(
+        f'<div class="sop-card"><div class="sop-card-label">{html.escape(label)}</div>'
+        f'<div class="sop-card-value">{html.escape(d().text(value))}</div>'
+        f'<div class="sop-card-sub">{html.escape(d().text(sub))}</div></div>'
+        for label, value, sub in cards
+    )
+    st.markdown(f'<div class="sop-cards">{body}</div>', unsafe_allow_html=True)
 
 
 def pill(text: str, colour: str) -> str:
@@ -120,15 +156,42 @@ def pill(text: str, colour: str) -> str:
     return f"`{text}`"
 
 
-def table(frame: pd.DataFrame, **options: Any) -> None:
+def cell(v: Any) -> Any:
+    if isinstance(v, bool):
+        return "✓" if v else "—"
+    if isinstance(v, float):
+        return "—" if pd.isna(v) else f"{v:,.2f}"
+    return d().text(v)
+
+
+def table_html(frame: pd.DataFrame) -> str:
+    """An HTML table, every cell escaped (inert: untrusted text never renders as Markdown or
+    HTML), and one line so Markdown passes it through as a single HTML block."""
+
+    def esc(v: Any) -> str:  # <wbr>: ids may break after _ or - (copied text is unchanged)
+        text = html.escape(str(v)).replace("\n", "<br>")
+        return text.replace("_", "_<wbr>").replace("-", "-<wbr>")
+
+    head = "".join(f"<th>{esc(c)}</th>" for c in frame.columns)
+    body = "".join("<tr>" + "".join(f"<td>{esc(v)}</td>" for v in row) + "</tr>"
+                   for row in frame.itertuples(index=False))  # fmt: skip
+    return (
+        f'<div class="sop-table-wrap"><table class="sop-table"><thead><tr>{head}</tr>'
+        f"</thead><tbody>{body}</tbody></table></div>"
+    )
+
+
+def table(frame: pd.DataFrame) -> None:
+    """A table whose cells wrap: nothing is cut at any width. Long tables scroll inside a box.
+
+    (st.dataframe draws on a canvas and clips cells that don't fit; st.table renders cells as
+    Markdown.)"""
     frame = frame.copy()
     for col in frame.columns:  # text columns may be object or pandas' string dtype
-        frame[col] = frame[col].map(lambda v: ("✓" if v else "—") if isinstance(v, bool)
-                                    else d().text(v))  # fmt: skip
-    if REUSED:
-        show_table(frame, **options)
-    else:
-        st.dataframe(frame, hide_index=True, **options)
+        frame[col] = frame[col].map(cell)
+    box = st.container(height=TABLE_HEIGHT) if len(frame) > TABLE_ROWS else st.container()
+    with box:
+        st.markdown(table_html(frame), unsafe_allow_html=True)
 
 
 def md(text: str, **kwargs: Any) -> None:
@@ -152,8 +215,6 @@ def sidebar(b: Bundle) -> None:
         st.caption(f"Seed {b.meta['seed']} · bundle built {b.meta['generated']}")
         st.slider("SOP clock: day of the simulation", 0, int(b.meta["horizon_days"]),
                   key="as_of_day", value=st.session_state.get("as_of_day", 10))  # fmt: skip
-        if not REUSED:
-            st.caption("aml-pipeline widgets not linked: plain widgets shown.")
 
 
 def pick_case(b: Bundle, label: str = "Case") -> dict[str, Any]:
@@ -286,21 +347,10 @@ def queue_page() -> None:
     else:
         notes.append("Intake score = trace confidence (police) or detection score (bank).")
     notes.append(f"External score = {EXTERNAL_SCORE}; bank flow only (police cases start "
-                 "from a complaint).")  # fmt: skip
+                 "from a complaint). Top reason: the first one; all reasons on Case "
+                 "detail.")  # fmt: skip
     st.caption(" ".join(notes))
-    col = st.column_config
-    config = {
-        "case": col.TextColumn(width="small"), "flow": col.TextColumn(width="small"),
-        "state": col.TextColumn(width="medium"),
-        "intake score": col.NumberColumn(width="small", format="%.2f"),
-        "external score (simulated)": col.TextColumn(width="small", help=EXTERNAL_SCORE),
-        "top reason": col.TextColumn(width="large", help="Full reasons on Case detail"),
-        "age (days)": col.NumberColumn(width="small"),
-        "suggested hold": col.TextColumn(width="small"),
-        "next deadline": col.TextColumn(width="medium"),
-        "likely innocent": col.TextColumn(width="small"),
-    }  # fmt: skip
-    table(frame, column_config=config, row_height=56)
+    table(frame)
 
 
 def detail_page() -> None:
@@ -467,41 +517,44 @@ def comparison(b: Bundle, request_id: str, moment: str, key: str) -> None:
         st.markdown(f"#### {late_headline(ours, naive, days)}")
     st.caption(f"Traced at {when(view['until'])}. Innocent = not a mule in the simulation's "
                "truth (known only because the data is synthetic).")  # fmt: skip
-    cols = st.columns(2)
+    extra = f"; {inr(ours['innocent_held_inr'])} held" if ours["innocent_held_inr"] else ""
+    ours_cards = [
+        ("Innocent accounts", f"{ours['innocent_accounts']:.0f}",
+         f"{ours['innocent_flagged']:.0f} sent to review, {ours['innocent_held']:.0f} held"),
+        ("Innocent ₹ sent to review", inr(ours["innocent_review_inr"]), "not held" + extra),
+        ("Total held vs reported", ratio(ours["held_inr"], reported),
+         f"{inr(ours['held_inr'])} held of {inr(reported)} reported; "
+         f"{inr(ours['review_inr'])} more sent to review"),
+    ]  # fmt: skip
+    naive_cards = [
+        ("Innocent accounts", f"{naive['innocent_accounts']:.0f}",
+         f"{naive['innocent_accounts']:.0f} frozen — no review step"),
+        ("Innocent ₹ frozen", inr(naive["innocent_inr"]),
+         f"of {inr(naive['total_inr'])} on {naive['accounts']:.0f} accounts"),
+        ("Total held vs reported", ratio(naive["held_inr"], reported),
+         f"{inr(naive['held_inr'])} held of {inr(reported)} reported, on "
+         f"{naive['accounts']:.0f} accounts"),
+    ]  # fmt: skip
+    cols = st.columns(2)  # headline numbers side by side; the cards wrap, never squeeze
     with cols[0]:
         st.subheader("Ours: proportional")
-        a, b2, c3 = st.columns(3)
-        with a:
-            card("Innocent accounts", f"{ours['innocent_accounts']:.0f}",
-                 f"{ours['innocent_flagged']:.0f} sent to review, "
-                 f"{ours['innocent_held']:.0f} held")  # fmt: skip
-        with b2:
-            extra = (f"; {inr(ours['innocent_held_inr'])} held" if ours["innocent_held_inr"]
-                     else "")  # fmt: skip
-            card("Innocent ₹ sent to review", inr(ours["innocent_review_inr"]), "not held" + extra)
-        with c3:
-            card("Total held vs reported",
-                 f"{inr(ours['held_inr'])} = {ours['held_inr'] / reported:.2f}×",
-                 f"reported {inr(reported)}; {inr(ours['review_inr'])} more sent to "
-                 "review")  # fmt: skip
-        trace_table(view["ours"], review_step=True)
+        card_row(ours_cards)
     with cols[1]:
         st.subheader("Naive: full amount wherever reached")
-        a, b2, c3 = st.columns(3)
-        with a:
-            card("Innocent accounts", f"{naive['innocent_accounts']:.0f}",
-                 f"{naive['innocent_accounts']:.0f} frozen — no review step")  # fmt: skip
-        with b2:
-            card("Innocent ₹ frozen", inr(naive["innocent_inr"]),
-                 f"of {inr(naive['total_inr'])} on {naive['accounts']:.0f} accounts")  # fmt: skip
-        with c3:
-            card("Total held vs reported",
-                 f"{inr(naive['held_inr'])} = {naive['held_inr'] / reported:.2f}×",
-                 f"reported {inr(reported)}; on {naive['accounts']:.0f} accounts")  # fmt: skip
-        trace_table(view["naive"], review_step=False)
+        card_row(naive_cards)
+    st.markdown("**Ours: proportional, account by account**")  # full width: cells fit
+    trace_table(view["ours"], review_step=True)
+    st.markdown("**Naive: full amount wherever reached, account by account**")
+    trace_table(view["naive"], review_step=False)
     for which, title in (("ours", "Ours: proportional"), ("naive", "Naive tracing")):
         st.markdown(f"**{title}: where the money went and what is held**")
         show_graph(view, which, key=f"{key}-{which}")
+
+
+def ratio(held: float, reported: float) -> str:
+    """Held as a multiple of the reported amount: 0.97×, 25.4×."""
+    r = held / reported
+    return f"{r:.2f}×" if r < 10 else f"{r:.1f}×"
 
 
 def trace_table(holds: list[dict[str, Any]], review_step: bool) -> None:
@@ -621,9 +674,9 @@ def policy_page() -> None:
                 "`configs/tracing.yaml`.")  # fmt: skip
     path = Settings().policy_file
     st.subheader(str(path))
-    st.code(path.read_text(), language="yaml")
+    st.code(path.read_text(), language="yaml", wrap_lines=True)
     st.subheader("configs/tracing.yaml")
-    st.code(Path("configs/tracing.yaml").read_text(), language="yaml")
+    st.code(Path("configs/tracing.yaml").read_text(), language="yaml", wrap_lines=True)
 
 
 def evidence_page() -> None:
@@ -667,7 +720,7 @@ def source_page(relative: str) -> None:
     if renders_as_markdown(relative):
         md(path.read_text())
     else:  # packages, drafts and logs hold untrusted text: plain only
-        st.code(d().text(path.read_text()), language=None)
+        st.code(d().text(path.read_text()), language=None, wrap_lines=True)
 
 
 # -- demo mode --------------------------------------------------------------------------------
@@ -755,11 +808,11 @@ def demo_page() -> None:
         show_str(c["case_id"])
     else:
         comparison(b, pick["late_request_id"], "late", key="demo-late")
-    nav = st.columns([1, 1, 6])
-    if nav[0].button("◀ Back", disabled=step == 0):
+    nav = st.container(horizontal=True)  # buttons as wide as their labels, never cut
+    if nav.button("◀ Back", disabled=step == 0, width="content"):
         st.session_state["demo_step"] = step - 1
         st.rerun()
-    if nav[1].button("Next ▶", disabled=step == len(STEPS) - 1):
+    if nav.button("Next ▶", disabled=step == len(STEPS) - 1, width="content"):
         st.session_state["demo_step"] = step + 1
         st.rerun()
 
