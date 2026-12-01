@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mule SOP Module — RBI debit-hold workflow for AML platforms</title><style>
+:root{--bg:#f6f7f9;--fg:#16191d;--muted:#5b6470;--card:#fff;--line:#dde1e6;--accent:#0f7a5c;--warn:#8a5a00;--warnbg:#fff6e0}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--fg:#e8eaed;--muted:#9aa3ad;--card:#1b1e22;--line:#2c3137;--accent:#4cc79f;--warn:#f0c36a;--warnbg:#2a2312}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:32px 20px 48px}
+header h1{font-size:1.7rem;line-height:1.25;margin:0 0 6px}header p{margin:0;color:var(--muted)}
+nav{display:flex;gap:16px;flex-wrap:wrap;margin:18px 0 24px;font-size:.95rem}
+a{color:var(--accent)}
+.note{background:var(--warnbg);color:var(--warn);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:16px 0;font-size:.95rem}
+section{margin:28px 0}h2{font-size:1.2rem;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h3{margin:0 0 6px;font-size:1rem}.card p{margin:0 0 10px;color:var(--muted);font-size:.93rem}
+.card img{width:100%;height:auto;border-radius:6px;border:1px solid var(--line);background:#fff}
+ol,ul{padding-left:22px}li{margin:4px 0}
+iframe{width:100%;height:820px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:.88rem}
+</style></head>
+<body><main>
+<header><h1>Mule SOP Module — RBI debit-hold workflow for AML platforms</h1><p>Turns a mule alert or a police request into an RBI-compliant debit hold, without freezing innocent customers.</p></header>
+<nav><a href="index.html">Overview</a><a href="architecture.html">Architecture diagrams</a><a href="REPORT.md">Report</a><a href="CLAIMS.md">Claims</a><a href="REGULATORY.md">Regulatory map</a></nav>
+<div class="note"><strong>Synthetic data only.</strong> Every account, transaction and result comes from a simulator or from IBM's public synthetic AML data. Research prototype; not certified for compliance and not for production use.</div>
+
+<section><h2>Problem</h2>
+<p>The RBI's Know Your Customer Second Amendment Directions, 2026 (RBI/2026-27/311) turn a suspicious-account alert into a legal clock: approval by a higher level, a customer notice, 7 days to explain, referral to the Jurisdictional Police Authority, a decision, enhanced due diligence and a day-31 rule for release. Detection tools score accounts; this module runs the response. It is designed as an add-on for AML platforms such as AMLOCK, placing holds through core banking such as Kastle or iMAL.</p></section>
+<section><h2>What it does</h2><ol>
+<li><strong>Detects</strong> likely mule accounts (behaviour model, profile check, fusion).</li>
+<li><strong>Traces</strong> the victim's money proportionally and proposes how much to hold per account, with a likely-innocent review flag.</li>
+<li><strong>Runs the SOP</strong>: maker-checker approval, notices, every clause 68 deadline, authority directions, the day-31 rule.</li>
+<li><strong>Drafts</strong> the police referral and an STR narrative from a local LLM, every sentence checked.</li>
+<li><strong>Keeps</strong> a hash-chained audit log, a 5-year record export and a grievance MIS.</li></ol></section>
+<section><h2>Diagrams</h2><div class="grid"><div class="card"><h3>Architecture</h3><p>Components inside the bank boundary: detection, tracing, the SOP engine, notices, audit log, referral and STR draft, analyst UI.</p><a href="architecture.html#architecture"><img src="diagrams/architecture.png" alt="Architecture diagram" loading="lazy"></a></div><div class="card"><h3>SOP state machine</h3><p>Case lifecycle with the RBI/2026-27/311 clause 68 clocks: approval, notice, explanation, referral, EDD and the day-31 rule.</p><a href="architecture.html#workflow"><img src="diagrams/workflow.png" alt="SOP state machine diagram" loading="lazy"></a></div><div class="card"><h3>Police request to hold</h3><p>How a police request is traced proportionally, turned into hold proposals and sent to review.</p><a href="architecture.html#dataflow"><img src="diagrams/dataflow.png" alt="Police request to hold diagram" loading="lazy"></a></div></div></section>
+<section><h2>Results</h2><p>Every number, with its condition and source file, is in <a href="CLAIMS.md">Claims</a>; the full write-up is the <a href="REPORT.md">Report</a>. Negative results (the GNN added no measurable recall; simulated-track detection rates are not claimed) are reported there too.</p></section>
+
+<footer><p>Independent project; not affiliated with or endorsed by Azentio. AMLOCK, Kastle and iMAL are trademarks of their owners.</p><p>Copyright (c) 2026 Uttam Kumar. All rights reserved. Shared for viewing and evaluation only.</p></footer>
+</main></body></html>

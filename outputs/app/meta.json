@@ -3,7 +3,7 @@
  "start": "2022-09-01",
  "horizon_days": 90,
  "audit_path": "outputs/app/audit_seed42.sqlite",
- "generated": "2026-12-01T16:38:40",
+ "generated": "2026-12-01T20:00:48",
  "summary": {
   "genuine_explained_release_days": 7.896812852164352,
   "genuine_explained_released": 23,

@@ -61,3 +61,12 @@ def test_generated_docs_match_tracked_evidence(
         ), f"outputs/{f} is not tracked (add it to the .gitignore allowlist)"
         assert path.stat().st_size <= MAX_BYTES, f"outputs/{f} is over 1 MB"
         assert "/Users/" not in path.read_text(), f"outputs/{f} holds a local path"
+
+
+def test_readme_results_table_matches_the_generated_claims() -> None:
+    """The README results table is copied from docs/CLAIMS.md and must not drift."""
+    claims = (ROOT / "docs" / "CLAIMS.md").read_text()
+    rows = [ln for ln in claims.split("## Retired")[0].splitlines() if ln.startswith("| ")]
+    readme = (ROOT / "README.md").read_text()
+    assert len(rows) > 5
+    assert all(r in readme for r in rows), [r for r in rows if r not in readme]
