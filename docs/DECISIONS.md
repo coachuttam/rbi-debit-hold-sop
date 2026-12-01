@@ -729,6 +729,24 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Audit chain:** tamper-evident, not tamper-proof. It uses unkeyed SHA-256, so anyone who can write the SQLite file can rebuild it. Production: HMAC with an external key, plus WORM storage or external anchoring of the chain heads (DESIGN §4).
 - **Colab notebook:** downloads micromamba "latest", aml-gnn-transfer at HEAD and unhashed PyG wheels. Risk and the pinning steps are in `notebooks/README.md`.
 
+## ADR-049: RBI rules as verified against the official text (1 Dec 2026)
+**Source:** the owner checked these rules against the official PDF RBI/2026-27/311 (clauses 68 and 50(1A)). They replace the earlier interpretations. Every value comes from `configs/policy/india_rbi_2026.yaml`.
+- **Clocks (68(3), 68(4)):**
+  - The explanation is due 7 days from the **hold**.
+  - With no response 7 days after the **notice**, the case is referred to the police (`timers.no_response_referral_days`, a new clock).
+  - The decision is due 7 days from the **explanation received**.
+  - All three show on the timeline, with their basis.
+- **Notice (68(3)):** the 4-hour digital notice is labelled "bank policy — RBI says 'promptly'". Without digital contact, the notice is due by the end of the next working day.
+- **Day 31 (68(8)):** counted from the referral date. The hold is released only when no qualifying direction arrived **and** EDD is satisfactory. Otherwise, including EDD still unfinished, the hold continues under INOPERATIVE_RULES. An unfinished EDD also raises the alert `escalation:complete_edd`. There is no automatic release.
+  - This replaces ADR-048 C's configurable DECISION_REQUIRED state, which is removed with `timers.on_edd_unfinished`.
+  - The mixed-holds fix stays: a case where another complaint's line was continued by order ends CONTINUED_BY_ORDER.
+- **Referral target (definition (viiia)):** the "Jurisdictional Police Authority": the station the complaint was routed to via NCRP-CFCFRMS, else the station with jurisdiction over the servicing branch (`referral.target`). The referral package and the demo now name it.
+- **Customer notices:** logged as `CUSTOMER_NOTICE` with their clause, at the hold (68(3)), the decision (68(5)), an authority direction (68(7)) and the day-31 outcome (68(8)). `render_update` renders the follow-up texts.
+- **Direction sources (68(7)):** police, court, tribunal or another competent authority (`directions.sources`). Any other source is refused.
+- **Records (50(1A)):** `workflow/records.py` exports per case the hold source (own accord or authority request), hold and release dates, reasons and all correspondence, kept 5 years from the hold. The timeline page has an export button.
+- **Grievances (68(9)):** acknowledged and logged on receipt (already the case). A new "Complaints (MIS)" page shows filed, acknowledged on receipt, resolved in time, missed, open and median days.
+- **Tests:** `tests/workflow/test_rbi_rules.py`, including YAML edits that change the referral clock, the notice label and the direction sources. The two ADR-048 tests that asserted DECISION_REQUIRED were rewritten to 68(8).
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

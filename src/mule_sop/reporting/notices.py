@@ -121,3 +121,21 @@ def render_reminder(
     )
     return Notice(channel, f"Reminder: explanation due {explanation_due:%d %b %Y}", body,
                   {"removal_process", "officer_contact", "explanation_request"})  # fmt: skip
+
+
+UPDATES = {  # customer notices after the hold notice (68(5), 68(7), 68(8))
+    "decision": "We have decided on your explanation: {detail}.",
+    "direction": "We have acted on a direction from a competent authority: {detail}.",
+    "outcome": "The period for police directions after our report has ended: {detail}.",
+}
+
+
+def render_update(
+    channel: Channel, bank: Bank, case_id: str, account_id: str, kind: str, detail: str
+) -> Notice:
+    """A follow-up customer notice: the decision (68(5)), an authority direction (68(7)) or
+    the day-31 outcome (68(8)), with the officer contact."""
+    o, acct = bank.nodal_officer, mask(account_id)
+    body = (f"{bank.bank_name}: a/c {acct}. {UPDATES[kind].format(detail=detail)} "
+            f"Questions: {o.email} {o.phone} Ref {case_id}")  # fmt: skip
+    return Notice(channel, f"Update on the hold on a/c {acct}", body, {"officer_contact"})

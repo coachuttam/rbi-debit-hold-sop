@@ -31,6 +31,7 @@ else:
             st.Page(views.timeline_page, title="Case timeline", url_path="timeline"),
             st.Page(views.police_page, title="Police request", url_path="police"),
             st.Page(views.reports_page, title="Reports", url_path="reports"),
+            st.Page(views.complaints_page, title="Complaints (MIS)", url_path="complaints"),
             st.Page(views.policy_page, title="Policy", url_path="policy"),
             st.Page(views.evidence_page, title="Evidence", url_path="evidence"),
         ]

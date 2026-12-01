@@ -108,36 +108,23 @@ def test_direction_on_day_30_continues_and_edd_failure_goes_inoperative() -> Non
     assert e2.case(cid2).state == State.INOPERATIVE_RULES  # R10
 
 
-def test_unfinished_edd_on_day_31_escalates_to_decision_required() -> None:
-    # ADR-048: was "stays EDD_IN_PROGRESS forever"; now escalated for a human decision
+def test_unfinished_edd_on_day_31_continues_the_hold_with_an_alert() -> None:
+    # 68(8): release only with EDD satisfactory; otherwise inoperative rules, never auto-release
     e = engine()
     cid = referred(e)
     go(e, 8 + 31, hour=0)
     case = e.case(cid)
-    assert case.state == State.DECISION_REQUIRED and "edd" in case.missed
-    assert "escalation:edd_unfinished" in [a for a, _ in case.alerts]
-    assert case.active_total() == 5_000.0  # still held until someone decides
-    e.record_edd(cid, True, "edd-team")  # the late EDD result settles R10 at once
-    assert case.state == State.RELEASED
+    assert case.state == State.INOPERATIVE_RULES and "edd" in case.missed
+    assert "escalation:complete_edd" in [a for a, _ in case.alerts]
+    assert {x.status for x in case.lines} == {"continued"}  # hold continues
 
 
-def test_late_unsatisfactory_edd_goes_inoperative() -> None:
+def test_unsatisfactory_edd_on_day_31_goes_inoperative() -> None:
     e = engine()
     cid = referred(e)
-    go(e, 8 + 31, hour=0)
     e.record_edd(cid, False, "edd-team")
-    assert e.case(cid).state == State.INOPERATIVE_RULES
-
-
-@pytest.mark.parametrize(("rule", "state"), [("release", State.RELEASED),
-                                             ("inoperative_account_rules",
-                                              State.INOPERATIVE_RULES)])  # fmt: skip
-def test_unfinished_edd_rule_is_configurable_in_the_policy(rule: str, state: State) -> None:
-    timers = POLICY.timers.model_copy(update={"on_edd_unfinished": rule})
-    e = engine(POLICY.model_copy(update={"timers": timers}))
-    cid = referred(e)
     go(e, 8 + 31, hour=0)
-    assert e.case(cid).state == state
+    assert e.case(cid).state == State.INOPERATIVE_RULES
 
 
 def test_day_31_release_with_another_line_continued_ends_continued_by_order() -> None:
@@ -295,8 +282,9 @@ def test_authority_direction_from_any_state(start: State) -> None:
     assert e.case(cid).state == start
     e.authority_direction(cid, "continue", "court:SIM-HC", "legal-1")
     assert e.case(cid).state == State.CONTINUED_BY_ORDER
-    actions = [r["action"] for r in e.audit.events(cid)]
-    assert actions[-1] == "CUSTOMER_NOTIFIED_OF_DIRECTION" and e.audit.verify()
+    last = e.audit.events(cid)[-1]
+    assert last["action"] == "CUSTOMER_NOTICE" and last["payload"]["clause"] == "68(7)"
+    assert e.audit.verify()
 
 
 def test_illegal_transition_is_refused() -> None:

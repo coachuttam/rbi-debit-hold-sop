@@ -35,15 +35,22 @@ class Notice(BaseModel):
 
 class Timers(BaseModel):
     explanation_days: int = Field(gt=0)  # R5
-    explanation_starts_from: Literal["hold", "notice"]  # R5 open point
-    decision_days: int = Field(gt=0)  # R6
+    explanation_starts_from: Literal["hold", "notice"]  # 68(3): from the hold
+    no_response_referral_days: int = Field(gt=0)  # 68(4): from the notice date
+    decision_days: int = Field(gt=0)  # 68(4): from the explanation received
     police_window_days: int = Field(gt=0)  # R10
     on_no_reply: str  # R7
     on_release_blocked: str  # R10
-    # R10 day with EDD unfinished: not settled by the text (VERIFY); default escalates (ADR-048)
-    on_edd_unfinished: Literal["decision_required", "release", "inoperative_account_rules"] = (
-        "decision_required"
-    )
+
+
+class Referral(BaseModel):
+    target: str  # definition (viiia): "Jurisdictional Police Authority"
+    channel: str  # routed via NCRP-CFCFRMS ...
+    fallback: str  # ... else the station with jurisdiction over the servicing branch
+
+
+class Directions(BaseModel):
+    sources: list[str]  # 68(7): police, court, tribunal, other competent authority
 
 
 class Records(BaseModel):
@@ -69,6 +76,8 @@ class Policy(BaseModel):
     hold: Hold
     notice: Notice
     timers: Timers
+    referral: Referral
+    directions: Directions
     records: Records
     grievance: Grievance
     calendar: Calendar

@@ -223,6 +223,8 @@ def main() -> None:
         "demo": demo_picks(cases, requests, Path(settings.output_dir) / "str"),
         "display_ids": display_ids([json.dumps(cases), json.dumps(requests), *str_texts]),
     }  # fmt: skip
+    grievances = [vars(g) for g in sim.grievances.items.values()]  # 68(9) MIS
+    (out / "grievances.json").write_text(json.dumps(grievances, default=str))
     (out / "cases.json").write_text(json.dumps(cases, default=str))
     (out / "requests.json").write_text(json.dumps(requests, default=str))
     (out / "meta.json").write_text(json.dumps(meta, indent=1, default=str))

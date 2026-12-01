@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -19,10 +20,12 @@ from mule_sop.app.data import (
     Display,
     check_reason,
     cite_html,
+    deadline_basis,
     deadline_status,
     drafted_label,
     evidence,
     fact_texts,
+    grievance_mis,
     late_headline,
     load_bundle,
     renders_as_markdown,
@@ -36,6 +39,7 @@ from mule_sop.app.data import (
 from mule_sop.app.graph import flow_figure
 from mule_sop.config import Settings, load_yaml
 from mule_sop.tracing.hold import inr
+from mule_sop.workflow.records import export_record
 
 try:  # aml-pipeline's widgets via _compat (ADR-001); plain Streamlit if it isn't linked
     from mule_sop._compat.ui import badge, kpi_card, show_table
@@ -333,7 +337,8 @@ def timeline_page() -> None:
     st.markdown(pill("audit chain verified" if ok else "audit chain FAILED", OK if ok else BAD),
                 unsafe_allow_html=True)  # fmt: skip
     st.subheader(f"SOP clocks as of {now:%d %b %Y}")
-    table(pd.DataFrame([{"deadline": k, "due": when(v), "status": deadline_status(c, k, v, now)}
+    table(pd.DataFrame([{"deadline": k, "due": when(v), "status": deadline_status(c, k, v, now),
+                         "basis": deadline_basis(k, c, policy())}
                         for k, v in sorted(c["deadlines"].items(), key=lambda kv: kv[1] or "")
                         if v]))  # fmt: skip
     st.subheader("Steps")
@@ -358,8 +363,19 @@ def timeline_page() -> None:
     up_to_now(pd.DataFrame([{"raised": when(a["at"]), "at": a["at"], "alert": a["name"],
                              "acted": when(c["acted"].get(a["name"]))} for a in c["alerts"]]),
               now, "alerts")  # fmt: skip
+    events = audit_events(str(b.meta["audit_path"]), c["case_id"], full=True)
+    st.subheader("Customer notices")
+    notices = [e for e in events if e["action"] == "CUSTOMER_NOTICE"]
+    up_to_now(pd.DataFrame([{"when": when(e["ts"]), "at": e["ts"],
+                             "notice": e["payload"]["kind"], "clause": e["payload"]["clause"],
+                             "detail": e["payload"]["detail"]} for e in notices]),
+              now, "customer notices")  # fmt: skip
+    record = export_record(c, events, policy().records.retention_years)
+    st.download_button("Export hold record (50(1A), JSON)",
+                       d().text(json.dumps(record, indent=1, default=str)),
+                       file_name=f"{c['case_id']}_hold_record.json",
+                       mime="application/json")  # fmt: skip
     st.subheader("Audit events")
-    events = audit_events(str(b.meta["audit_path"]), c["case_id"])
     rows = [{"when": when(e["ts"]), "at": e["ts"], "actor": e["actor"], "action": e["action"]}
             for e in events]  # fmt: skip
     up_to_now(pd.DataFrame(rows), now, "audit events")
@@ -386,12 +402,12 @@ def audit_ok(path: str) -> bool:
 
 
 @st.cache_data
-def audit_events(path: str, case_id: str) -> list[dict[str, Any]]:
+def audit_events(path: str, case_id: str, full: bool = False) -> list[dict[str, Any]]:
     from mule_sop.workflow.audit import AuditStore
 
     if not Path(path).exists():
         return []
-    keep = ("ts", "actor", "action")
+    keep = ("ts", "actor", "action", "payload") if full else ("ts", "actor", "action")
     return [{k: e.get(k) for k in keep} for e in AuditStore(path).events(case_id)]
 
 
@@ -641,7 +657,8 @@ STEPS: list[tuple[str, int, str]] = [
     ("Customer notice", 20, "The customer is told promptly, with reasons and how to explain."),
     ("SOP clocks", 30, "Every deadline is tracked: explanation, decision, referral, day "
      "{release_day} release."),
-    ("Referral and STR draft", 40, "Unexplained cases are referred; the STR draft is ready, with "
+    ("Referral and STR draft", 40, "Unexplained cases are referred to the Jurisdictional "
+     "Police Authority; the STR draft is ready, with "
      "every LLM sentence checked and flagged ones highlighted."),
     ("A late police request", 60, "Seven days late, money has spread. Naive tracing freezes "
      "innocent merchants; ours flags the few innocent accounts for review instead."),
@@ -734,8 +751,35 @@ def timeline_brief(c: dict[str, Any], notice: bool) -> None:
         return
     now = as_of()
     st.caption(f"Status as of {now:%d %b %Y} (sidebar day slider).")
-    table(pd.DataFrame([{"deadline": k, "due": when(v), "status": deadline_status(c, k, v, now)}
+    table(pd.DataFrame([{"deadline": k, "due": when(v), "status": deadline_status(c, k, v, now),
+                         "basis": deadline_basis(k, c, policy())}
                         for k, v in sorted(c["deadlines"].items(), key=lambda kv: kv[1] or "")
                         if v]))  # fmt: skip
     table(pd.DataFrame([{"when": when(h["at"]), "from": h["from"], "to": h["to"]}
                         for h in c["history"]]))  # fmt: skip
+
+
+def complaints_page() -> None:
+    """Complaints MIS (68(9)): acknowledged on receipt, resolved within the policy window."""
+    b = get_bundle()
+    st.header("Complaints (MIS)")
+    if not b.grievances:
+        st.info("No complaints in this bundle (rebuild it with `python -m mule_sop.app.prepare`).")
+        return
+    m = grievance_mis(b.grievances)
+    days = policy().grievance.resolution_days
+    cols = st.columns(4)
+    with cols[0]:
+        card("Complaints filed", f"{m['filed']}", "seed 42, 90-day simulation")
+    with cols[1]:
+        card("Acknowledged on receipt", f"{m['acknowledged_on_receipt']}", "68(9)")
+    with cols[2]:
+        card(f"Resolved within {days} days", f"{m['resolved_in_time']}",
+             f"{m['missed']} missed · {m['open']} open")  # fmt: skip
+    with cols[3]:
+        med = m["median_days_to_resolve"]
+        card("Median days to resolve", "—" if med is None else f"{med:.1f}", "received → resolved")
+    table(pd.DataFrame([{"complaint": g["grievance_id"], "case": g["case_id"],
+                         "received": when(g["received"]), "acknowledged": when(g["acknowledged"]),
+                         "due": when(g["due"]), "resolved": when(g.get("resolved")),
+                         "missed": bool(g["missed"])} for g in b.grievances]))  # fmt: skip

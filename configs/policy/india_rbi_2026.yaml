@@ -27,16 +27,20 @@ notice:                                # R4
 
 timers:                                # R5, R6, R10 (calendar days)
   explanation_days: 7
-  explanation_starts_from: hold        # VERIFY: 'hold' vs 'notice' (see REGULATORY.md open point)
-  decision_days: 7
+  explanation_starts_from: hold        # 68(3): explanation due 7 days from the hold
+  no_response_referral_days: 7         # 68(4): no response within 7 days of the notice -> refer
+  decision_days: 7                     # 68(4): decide within 7 days of receiving the explanation
   police_window_days: 30               # release on day 31 if no direction and EDD satisfactory
   on_no_reply: refer_to_police         # R7
   on_release_blocked: inoperative_account_rules   # R10
-  on_edd_unfinished: decision_required  # R10 day, EDD unfinished: escalate, human decides. VERIFY (REGULATORY.md)
 
-referral:                              # R8
-  channel: ncrp_cfcfrms
-  fallback: branch_jurisdiction_police
+referral:                              # R8, definition (viiia)
+  target: Jurisdictional Police Authority
+  channel: ncrp_cfcfrms                # the police station the complaint was routed to via NCRP-CFCFRMS
+  fallback: branch_jurisdiction_police # else the police station with jurisdiction over the servicing branch
+
+directions:                            # 68(7): whose directions the bank follows
+  sources: [police, court, tribunal, competent_authority]
 
 records:                               # R12
   retention_years: 5

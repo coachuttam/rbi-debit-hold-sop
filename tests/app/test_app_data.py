@@ -160,7 +160,8 @@ def run_page(name: str) -> None:
     getattr(views, name)()
 
 
-PAGES = ["demo_page", "queue_page", "detail_page", "timeline_page", "police_page",
+PAGES = ["complaints_page",
+         "demo_page", "queue_page", "detail_page", "timeline_page", "police_page",
          "reports_page", "policy_page", "evidence_page"]  # fmt: skip
 
 
@@ -495,3 +496,21 @@ def test_queue_flow_filter_and_bank_first(out: Path, monkeypatch: pytest.MonkeyP
     assert list(at.dataframe[0].value["flow"]) == ["bank", "police"]  # bank first
     at.radio(key="queue-flow").set_value("police").run()
     assert list(at.dataframe[0].value["flow"]) == ["police"]
+
+
+def test_complaints_mis_page_shows_the_68_9_counts(
+    out: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from streamlit.testing.v1 import AppTest
+
+    from mule_sop.app import views
+
+    g = {"grievance_id": "G1", "case_id": "CASE000001", "received": T, "acknowledged": T,
+         "due": "2022-10-02T10:00:00", "resolved": "2022-09-06T10:00:00",
+         "missed": False}  # fmt: skip
+    (out / "app" / "grievances.json").write_text(json.dumps([g]))
+    monkeypatch.setenv("OUTPUT_DIR", str(out))
+    views.bundle.clear()
+    at = AppTest.from_function(run_page, args=("complaints_page",), default_timeout=30).run()
+    text = " ".join(m.value for m in at.markdown)
+    assert not at.exception and "Acknowledged on receipt" in text and "68(9)" in text

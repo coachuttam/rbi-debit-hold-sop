@@ -45,7 +45,6 @@ class State(StrEnum):
     UNDER_DECISION = "UNDER_DECISION"
     REFERRED = "REFERRED"
     EDD_IN_PROGRESS = "EDD_IN_PROGRESS"
-    DECISION_REQUIRED = "DECISION_REQUIRED"  # R10 day with EDD unfinished (ADR-048, VERIFY)
     RELEASED = "RELEASED"
     CONTINUED_BY_ORDER = "CONTINUED_BY_ORDER"
     INOPERATIVE_RULES = "INOPERATIVE_RULES"
@@ -65,12 +64,11 @@ ALLOWED: dict[State, set[State]] = {
     State.AWAITING_EXPLANATION: {State.UNDER_DECISION, State.REFERRED},
     State.UNDER_DECISION: {State.RELEASED, State.REFERRED},
     State.REFERRED: {State.EDD_IN_PROGRESS},
-    State.EDD_IN_PROGRESS: {State.RELEASED, State.INOPERATIVE_RULES, State.DECISION_REQUIRED},
-    State.DECISION_REQUIRED: {State.RELEASED, State.INOPERATIVE_RULES},
+    State.EDD_IN_PROGRESS: {State.RELEASED, State.INOPERATIVE_RULES},
 }
 HELD = {
     State.HOLD_PLACED, State.NOTIFIED, State.AWAITING_EXPLANATION, State.UNDER_DECISION,
-    State.REFERRED, State.EDD_IN_PROGRESS, State.DECISION_REQUIRED,
+    State.REFERRED, State.EDD_IN_PROGRESS,
 }  # fmt: skip
 
 
@@ -190,6 +188,12 @@ class SopEngine:
             )
             if self._open.get(case.account_id) == case.case_id:
                 del self._open[case.account_id]
+
+    def _notify(self, case: SopCase, kind: str, clause: str, detail: str) -> None:
+        """A customer notice: at the hold 68(3), on the decision 68(5), on an authority
+        direction 68(7) and on the day-31 outcome 68(8)."""
+        self._log(case, "system:notices", "CUSTOMER_NOTICE",
+                  {"kind": kind, "clause": clause, "detail": detail})  # fmt: skip
 
     def _miss(self, case: SopCase, name: str) -> None:
         if name not in case.missed:
@@ -312,8 +316,13 @@ class SopEngine:
             self._miss(case, "notice")
         case.times["notice"] = now
         self._move(case, State.NOTIFIED, actor, {"channel": channel, "chars": len(text)})
-        if self.policy.timers.explanation_starts_from == "notice":  # R5 open point
+        self._notify(case, "hold", "68(3)", f"hold notice by {channel}")
+        if self.policy.timers.explanation_starts_from == "notice":
             case.deadlines["explanation"] = due_after(now, self.policy.timers.explanation_days)
+        # 68(4): no response within N days of the notice -> report to the police
+        case.deadlines["no_response_referral"] = due_after(
+            now, self.policy.timers.no_response_referral_days
+        )
         self._move(case, State.AWAITING_EXPLANATION, "system")
 
     def receive_explanation(self, case_id: str, quality: str, actor: str) -> bool:
@@ -333,10 +342,11 @@ class SopEngine:
         case = self.cases[case_id]
         if self.clock.now() > case.deadlines["decision"]:
             self._miss(case, "decision")
+        self._notify(case, "decision", "68(5)", f"bank decision: {outcome}")
         if outcome == "release":
             self._release_all(case, actor, "bank decision")
         else:
-            self._refer(case, actor, "continued after explanation (R6)")
+            self._refer(case, actor, "continued after explanation (68(4))")
 
     def _refer(self, case: SopCase, actor: str, why: str) -> None:
         now = self.clock.now()
@@ -347,13 +357,10 @@ class SopEngine:
         self._move(case, State.EDD_IN_PROGRESS, "system", {"why": "EDD after referral (R9)"})
 
     def record_edd(self, case_id: str, satisfactory: bool, actor: str) -> None:
-        """EDD outcome (R9); used on the R10 day. A case waiting in DECISION_REQUIRED gets
-        its R10 outcome as soon as the EDD result arrives."""
+        """EDD outcome (R9); used on day 31 (68(8))."""
         case = self.cases[case_id]
         case.edd_satisfactory = satisfactory
         self._log(case, actor, "EDD_RESULT", {"satisfactory": satisfactory})
-        if case.state == State.DECISION_REQUIRED:
-            self._r10(case)
 
     def _release_all(self, case: SopCase, actor: str, why: str) -> None:
         """Release every active line. If a police order already continued another
@@ -369,21 +376,6 @@ class SopEngine:
         else:
             self._move(case, State.RELEASED, actor, {"why": why})
 
-    def _edd_unfinished(self, case: SopCase) -> None:
-        """R10 day reached with EDD unfinished: `timers.on_edd_unfinished` in the policy.
-        decision_required (default): escalate and wait for a human decision; release; or
-        inoperative_account_rules. The text does not settle this case (REGULATORY.md, VERIFY)."""
-        rule = self.policy.timers.on_edd_unfinished
-        if rule == "release":
-            self._release_all(case, "system:timer", "R10 day, EDD unfinished: policy releases")
-        elif rule == "inoperative_account_rules":
-            self._inoperative(case, "R10 day, EDD unfinished: policy continues (inoperative)")
-        else:
-            self._alert(case, "escalation:edd_unfinished",
-                        "police window ended with EDD unfinished: decision required")  # fmt: skip
-            self._move(case, State.DECISION_REQUIRED, "system:timer",
-                       {"why": "EDD unfinished on the R10 day"})  # fmt: skip
-
     def _inoperative(self, case: SopCase, why: str) -> None:
         """R10 otherwise: active lines continue under inoperative-account rules."""
         now = self.clock.now()
@@ -393,11 +385,20 @@ class SopEngine:
         self._move(case, State.INOPERATIVE_RULES, "system:timer", {"why": why})
 
     def _r10(self, case: SopCase) -> None:
-        """The R10 outcome once the police window has ended with no direction."""
-        if case.edd_satisfactory is True:  # R10: no direction, EDD ok -> release
-            self._release_all(case, "system:timer", "R10: no direction, EDD ok")
-        elif case.edd_satisfactory is False:  # R10: otherwise inoperative rules
-            self._inoperative(case, "EDD not satisfactory (R10)")
+        """Day 31 after the referral with no qualifying direction (68(8)): release only if
+        EDD is satisfactory; otherwise (unsatisfactory or unfinished) the hold continues
+        under inoperative-account rules. Never an automatic release without EDD."""
+        if case.edd_satisfactory is True:
+            self._notify(case, "outcome", "68(8)", "released: no direction, EDD satisfactory")
+            self._release_all(case, "system:timer", "68(8): no direction, EDD satisfactory")
+            return
+        if case.edd_satisfactory is None:  # EDD unfinished on day 31
+            self._miss(case, "edd")
+            self._alert(case, "escalation:complete_edd",
+                        "day 31 with EDD unfinished: hold continues; complete EDD")  # fmt: skip
+        why = "EDD not satisfactory" if case.edd_satisfactory is False else "EDD unfinished"
+        self._notify(case, "outcome", "68(8)", f"hold continues (inoperative rules): {why}")
+        self._inoperative(case, f"68(8): {why}")
 
     def release_source(self, case_id: str, source_id: str, actor: str) -> None:
         """Release one complaint's line; the case is released when none remain."""
@@ -418,6 +419,10 @@ class SopEngine:
         other active lines and closes only when none remain (then CONTINUED_BY_ORDER if any
         line was continued by order, else RELEASED). Without it, every active line.
         """
+        source = authority.split(":", 1)[0]
+        if source not in self.policy.directions.sources:  # 68(7)
+            raise SopError(f"direction from {source!r}: not one of "
+                           f"{self.policy.directions.sources} (68(7))")  # fmt: skip
         case = self.cases[case_id]
         now = self.clock.now()
         status: Literal["released", "continued"] = "released" if kind == "release" else "continued"
@@ -440,7 +445,7 @@ class SopEngine:
             target = State.CONTINUED_BY_ORDER if continued else State.RELEASED
             case.close_reason = f"authority direction: {'continue' if continued else 'release'}"
             self._set(case, target, actor, payload)
-        self._log(case, "system", "CUSTOMER_NOTIFIED_OF_DIRECTION", {"authority": authority})
+        self._notify(case, "direction", "68(7)", f"{kind} directed by {authority}")
 
     # -- alerts ---------------------------------------------------------------------------
     def _alert(self, case: SopCase, name: str, message: str) -> None:
@@ -528,13 +533,10 @@ class SopEngine:
             d = case.deadlines
             if case.state == State.HOLD_PLACED and now > d.get("notice", now):
                 self._miss(case, "notice")  # R4
-            if case.state == State.AWAITING_EXPLANATION and now > d.get("explanation", now):
-                self._refer(case, "system:timer", "no explanation in time (R7)")
+            refer_by = d.get("no_response_referral", d.get("explanation", now))
+            if case.state == State.AWAITING_EXPLANATION and now > refer_by:
+                self._refer(case, "system:timer", "no response within 7 days of notice (68(4))")
             if case.state == State.UNDER_DECISION and now > d.get("decision", now):
                 self._miss(case, "decision")  # R6
             if case.state == State.EDD_IN_PROGRESS and now > d.get("police_window", now):
-                if case.edd_satisfactory is not None:
-                    self._r10(case)
-                else:  # EDD unfinished on the R10 day: policy decides (ADR-048, VERIFY)
-                    self._miss(case, "edd")
-                    self._edd_unfinished(case)
+                self._r10(case)  # 68(8): counted from the referral date

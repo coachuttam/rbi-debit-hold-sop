@@ -90,7 +90,12 @@ def test_prepare_main_writes_the_bundle(out: Path, monkeypatch: pytest.MonkeyPat
         accounts=pd.DataFrame({"account_id": ["M1"], "open_date": [pd.Timestamp("2022-08-01")]}),
         police_requests=requests,
     )
-    sim = SimpleNamespace(run=lambda: None, engine=SimpleNamespace(cases={}), ledger=None)
+    sim = SimpleNamespace(
+        run=lambda: None,
+        engine=SimpleNamespace(cases={}),
+        ledger=None,
+        grievances=SimpleNamespace(items={}),
+    )
     cfg = {"start": "2022-09-01", "horizon_days": 90}
     monkeypatch.setattr(prepare, "build_simulation", lambda *a, **k: (sim, world, cfg, 1, 0))
     monkeypatch.setattr(prepare, "metrics", lambda s, end: {"cases": 0, "nested": {"x": 1}})

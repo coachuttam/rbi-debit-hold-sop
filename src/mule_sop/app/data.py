@@ -109,6 +109,7 @@ class Bundle:
     cases: list[dict[str, Any]]
     requests: list[dict[str, Any]]
     meta: dict[str, Any]
+    grievances: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def display(self) -> Display:
@@ -131,7 +132,9 @@ def load_bundle(output_dir: Path) -> Bundle:
             "Run `python -m mule_sop.app.prepare` once (about 1 minute)."
         )
     cases, requests, meta = (json.loads((folder / n).read_text()) for n in names)
-    return Bundle(cases, requests, meta)
+    path = folder / "grievances.json"  # absent in bundles built before ADR-049
+    grievances = json.loads(path.read_text()) if path.exists() else []
+    return Bundle(cases, requests, meta, grievances)
 
 
 def section(text: str, heading: str) -> str | None:
@@ -340,7 +343,48 @@ def deadline_event(case: dict[str, Any], key: str) -> tuple[str, str] | None:
             return times["closed"], "decided: release"
     if key == "police_window" and times.get("closed") and reason.startswith("authority"):
         return times["closed"], "police direction"
+    if key == "no_response_referral":
+        if times.get("explanation"):
+            return times["explanation"], "explanation received, no referral needed"
+        if times.get("referral"):
+            return times["referral"], "referred to the Jurisdictional Police Authority"
     return None
+
+
+def deadline_basis(key: str, case: dict[str, Any], policy: Any) -> str:
+    """Where each clock comes from: the RBI clause, or the bank's own policy."""
+    t, n = policy.timers, policy.notice
+    if key == "notice":
+        if case.get("digital_contact", True):
+            return f"bank policy ({n.digital_deadline_hours:g} h) — RBI says 'promptly' (68(3))"
+        return "68(3): end of the next working day (no digital contact)"
+    basis = {
+        "explanation": f"68(3): {t.explanation_days} days from the hold",
+        "no_response_referral": f"68(4): refer if no response {t.no_response_referral_days} "
+                                "days after the notice",
+        "decision": f"68(4): {t.decision_days} days from the explanation received",
+        "police_window": f"68(8): day {t.police_window_days + 1} counted from the referral",
+    }  # fmt: skip
+    return basis.get(key, "")
+
+
+def grievance_mis(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Complaints MIS (68(9)): filed, acknowledged on receipt, resolved in time, missed."""
+    import statistics
+
+    import pandas as pd
+
+    days = [(pd.Timestamp(g["resolved"]) - pd.Timestamp(g["received"])).total_seconds() / 86_400
+            for g in items if g.get("resolved")]  # fmt: skip
+    return {
+        "filed": len(items),
+        "acknowledged_on_receipt": sum(g["acknowledged"] == g["received"] for g in items),
+        "resolved": len(days),
+        "resolved_in_time": sum(bool(g.get("resolved")) and not g["missed"] for g in items),
+        "missed": sum(bool(g["missed"]) for g in items),
+        "open": sum(not g.get("resolved") for g in items),
+        "median_days_to_resolve": statistics.median(days) if days else None,
+    }
 
 
 def deadline_status(case: dict[str, Any], key: str, due: str, now: Any) -> str:

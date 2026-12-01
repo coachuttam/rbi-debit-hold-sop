@@ -61,7 +61,7 @@ class Txn(BaseModel):
 
 
 class ReferralPackage(BaseModel):
-    """One case, ready for the jurisdictional police (R8 routing is a field, not done here)."""
+    """One case, ready for the Jurisdictional Police Authority (definition (viiia))."""
 
     schema_id: str = Field(default=SCHEMA)
     schema_note: str = Field(default=SCHEMA_NOTE)
@@ -80,6 +80,7 @@ class ReferralPackage(BaseModel):
     timeline: list[dict[str, Any]]
     deadlines: dict[str, str]
     customer_explanation: dict[str, Any] | None
+    referred_to: str = ""  # definition (viiia): routed station via NCRP-CFCFRMS, else branch's
     edd_satisfactory: bool | None
     missed_deadlines: list[str]
 
@@ -198,7 +199,19 @@ def build_referral(
         customer_explanation=_explanation(case, response, explanation_text),
         edd_satisfactory=case.edd_satisfactory,
         missed_deadlines=list(case.missed),
+        referred_to=referral_target(),
     )
+
+
+def referral_target() -> str:
+    """Who the case is reported to, from the policy file (R8, definition (viiia))."""
+    from mule_sop.config import Settings
+    from mule_sop.workflow.policy import load_policy
+
+    r = load_policy(Settings().policy_file).referral
+    return (f"{r.target}: the police station the complaint was routed to via NCRP-CFCFRMS "
+            "(where it came that way), else the police station with jurisdiction over the "
+            "servicing branch")  # fmt: skip
 
 
 def to_markdown(pkg: ReferralPackage) -> str:
@@ -211,6 +224,7 @@ def to_markdown(pkg: ReferralPackage) -> str:
         "",
         f"- Account: `{pkg.account_id}` ({a['occupation']}, opened {a['open_date']})",
         f"- Flow: {pkg.flow}; state: {pkg.state}; generated {pkg.generated_at}",
+        f"- Referred to: {pkg.referred_to or referral_target()}",
         "",
         "## Reasons",
         *[f"- {r}" for r in pkg.reasons],
