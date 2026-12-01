@@ -587,6 +587,46 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
   - The two headline claims that most depend on one assumption are tracing's "about 1 innocent account" and genuine-customer ₹ at day 90. Innocent accounts held rise to 11-13 when mules have few victims (traced money is a larger share of a thin account) or when requests arrive 3-7 days late. The likely-innocent flag catches 97% of them (rerun above).
   - Capture depends mainly on request delay. "80% capture" holds only for 2-72 h requests.
 
+## ADR-047: Step 11 plan, offline Streamlit demo app (1 Dec 2026, written before any app code)
+**Goal:** DESIGN §6 as a working offline demo on the 8 GB laptop. It starts in under 10 s and stays under about 1.5 GB RAM. It reads only precomputed outputs, has no network calls, and makes no live LLM call by default.
+
+**Architecture:**
+- **Precompute, then view.** `python -m mule_sop.app.prepare` runs seed 42 once (the 90-day SOP simulation, tracing and naive tracing) and writes a small demo bundle to `outputs/app/`: cases, lines, history, alerts, audit-store path, per-request trace and naive holds with graph edges, and the scripted demo picks. The app never simulates, traces or trains. It only loads that bundle (cached) and the existing report files.
+- **App:** `streamlit run src/mule_sop/app/main.py`, a Streamlit multipage app built with `st.navigation`. `app/data.py` has pure loaders with no Streamlit import, so it can be unit-tested. `app/views.py` holds the shared widgets.
+- **Reuse through `_compat` (ADR-001):** `kpi_card`, `badge` and `show_table` from aml-pipeline `ui_components`, and `Edge` and `build_figure` from `ui_graph` for the trace graph. Traced edges are drawn as "cited" and the victim's credit as the "alert". If an import fails (aml-pipeline not linked), the app falls back to plain Streamlit widgets.
+- **Dependencies:** `streamlit` and `plotly` go in a new `app` extra in `pyproject.toml`. `networkx` is already there.
+
+**Every page:**
+- A banner: "Prototype · synthetic data only".
+- Any external or detection score is labelled "External score (simulated — stands in for MuleHunter or similar)". On bank-flow cases this is the frozen detection score; the label makes clear it is not a real third-party feed.
+
+**Screens:**
+1. **Case queue:** cases ranked by intake score. Columns: flow, state, top reason, account age, suggested hold, next deadline, likely-innocent flag.
+2. **Case detail:**
+   - Reasons, the profile-mismatch sentence (bank flow), and the trace graph (police flow).
+   - The hold proposal per complaint line, with likely-innocent flags.
+   - Approve/reject with maker-checker. The engine's rules are enforced: the maker cannot approve, and the checker's level is checked. This is replayed on a sandbox engine copy of the case, so the precomputed bundle is never modified.
+3. **Case timeline:** SOP steps with dates; deadlines and countdowns at the selected day; notices and reminders (rendered previews); escalations and release-risk alerts. A "verified" badge shows when the case's audit chain verifies (`AuditStore.verify()`).
+4. **Police request:** pick a request and compare our proportional trace with the naive baseline side by side: accounts held, innocent accounts, innocent ₹ frozen, total ₹ frozen, and the graph. Toggle between "at receipt" and "day 7" (late request).
+5. **Reports:** the referral package and the hybrid STR draft. Flagged grounds sentences are highlighted with their problems, taken from the saved draft checkpoints. Drafts are pre-generated (Step 7 outputs). An optional "Generate live" button warns first that it loads the local model (about 5 GB RAM) and needs other apps closed; it then calls the existing `draft_str`.
+6. **Policy:** read-only `configs/policy/india_rbi_2026.yaml`, plus the tracing config showing the default rule (proportional) and the LIFO bank-policy option (ADR-046).
+7. **Evidence:** rendered verbatim from saved report files, with no hand-typed numbers:
+   - "Claims we can make" and the sensitivity tables (including capture vs request delay) from `outputs/sensitivity/report.md`;
+   - the fresh-seed tracing re-validation from `outputs/tracing/fresh_seeds/report.md`;
+   - GNN tests from `outputs/detection/gnn_powered.md` and `gnn_confirm.md`, including the negative confirmatory result.
+   Each block shows its source file and section, and a "source" link opens that file in-app (`?view=source&file=...`; only files under `outputs/` are allowed).
+8. **Demo mode:** a scripted walkthrough of about 5 minutes, with Back/Next and a suggested time per step, on precomputed outputs.
+   - The steps: new account → flag → trace → hold proposal → approval → notice → SOP clocks → referral + STR.
+   - Then a late (day-7) police request where naive tracing freezes innocent merchants and ours doesn't.
+   - `prepare` picks the cases by rule, not by hand: (a) the first Step-7 STR case from the police flow on an account under 30 days old; (b) the seed-42 request with the most naive innocent accounts at day 7 among those where proportional holds no unflagged innocent account.
+
+**Tests:**
+- Data loading: bundle round trip, missing-bundle message, report-section extraction (Claims, tables), the `outputs/`-only source guard, and the demo picks present.
+- A Streamlit `AppTest` smoke test renders every page from a tiny fixture bundle, with no exception and the banner present.
+- Start time and RSS are measured with the real bundle and reported, not asserted in CI.
+
+**Order:** plan (this ADR) → `prepare` → loaders and tests → pages → demo mode → measure → run command and screenshot checklist. The full suite (pytest exit 0) runs before each commit; nothing is pushed until the owner reviews.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
