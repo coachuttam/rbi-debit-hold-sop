@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.0.2 (1 Dec 2026)
+
+Hosted-app fixes and live links.
+
+### Fixed
+- **No truncated text** at laptop widths with the sidebar open. Checked headless at 1024, 1280, 1366 and 1440 px on every page, both source views and all 9 demo steps.
+  - Cards wrap instead of cutting values (`st.metric` cut "CASE00…"); their context line is shown, not hidden in a tooltip.
+  - Tables are escaped HTML whose cells wrap at words (ids may break after `_` or `-`), replacing the canvas grid that clipped cells; long tables scroll inside a box. At 1024 px with the sidebar open, the 10-column case queue scrolls sideways inside its box.
+  - Demo Back/Next buttons are as wide as their labels.
+  - "Total held vs reported" shows the ratio (0.97×, 25.4×) as the value and the ₹ amounts below. In the police comparison, the cards wrap and the account tables sit full width below them.
+  - Code blocks wrap long lines.
+- **The "aml-pipeline widgets not linked" notice** is logged, never shown.
+
+### Added
+- **README:** live demo and project site links, a start line, and a link to each interactive diagram (the police-request dataflow diagram is now in the README too).
+- **Package version** set to 1.0.2.
+
 ## v1.0.1 (1 Dec 2026)
 
 Live-demo readiness.

@@ -816,6 +816,10 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Live LLM:** "Generate live" is shown only when a local Ollama answers, so a hosted copy never offers it.
 - **Tests:** `tests/app/test_demo_data.py`; a fresh-clone render of every page and the 9 steps.
 
+## ADR-052: App tables and cards that never cut text (v1.0.2, 1 Dec 2026)
+**Why:** on the hosted app (plain widgets), `st.metric` and the canvas `st.dataframe` cut values with an ellipsis or clipped them at laptop widths. `st.table` wraps, but renders each cell as Markdown, and some tables show audit text that can include a customer's own words.
+**Decision:** `views.table` renders an HTML table with every cell escaped, on one line, so Markdown passes it through as one block and nothing in a cell can render as a link, image or tag (`tests/test_security.py`). Cells wrap at words; `<wbr>` lets ids break after `_` or `-` without changing the copied text. Cards are escaped HTML that wraps (as aml-pipeline's `kpi_card`). A headless sweep at 1024-1440 px checks every page and demo step for cut text and sideways scroll.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

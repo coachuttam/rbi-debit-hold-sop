@@ -6,8 +6,11 @@ Docs: [Report](docs/REPORT.md) · [Claims](docs/CLAIMS.md) · [Model card](docs/
 
 ## Live demo
 
-- **Live demo:** _link to be added_ (Streamlit app on the committed synthetic demo bundle)
+- **Live demo:** https://rbi-debit-hold-sop.streamlit.app
+- **Project site:** https://coachuttam.github.io/rbi-debit-hold-sop/
 - **Walkthrough:** _link to be added_ (recording of the 9-step demo)
+
+Start with Demo mode in the sidebar and click Next through the 9 steps (about 5 minutes).
 
 ## Problem
 
@@ -19,11 +22,21 @@ Detection tools score accounts. This module runs the response: it turns a mule a
 
 ![Architecture](docs/diagrams/architecture.png)
 
+[Open the interactive diagram](https://coachuttam.github.io/rbi-debit-hold-sop/diagrams/architecture.html)
+
 ## SOP workflow
 
 ![SOP case lifecycle with RBI 311 clauses](docs/diagrams/workflow.png)
 
-Interactive versions (state machine, police-request dataflow, every node cited to source): [docs/diagrams/](docs/diagrams/), or the GitHub Pages site built from [docs/index.html](docs/index.html).
+[Open the interactive diagram](https://coachuttam.github.io/rbi-debit-hold-sop/diagrams/workflow.html)
+
+## Police-request dataflow
+
+![Police request to hold: proportional trace and review](docs/diagrams/dataflow.png)
+
+[Open the interactive diagram](https://coachuttam.github.io/rbi-debit-hold-sop/diagrams/dataflow.html)
+
+Diagram sources (Archify JSON), interactive HTML and PNGs are in [docs/diagrams/](docs/diagrams/); every node cites the source line it is drawn from.
 
 ## What's built
 
