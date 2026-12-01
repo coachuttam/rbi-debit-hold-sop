@@ -17,6 +17,7 @@ from __future__ import annotations
 import heapq
 import json
 import time
+import zlib
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from functools import partial
@@ -86,6 +87,42 @@ def bank_feed(
     return first
 
 
+def keyed_rng(seed: int, case_id: str, purpose: str, extra: str = "") -> np.random.Generator:
+    """Common random numbers (ADR-050): one generator per (seed, case, purpose), so a case's
+    customer reply, EDD result and police direction don't depend on event timing or on the
+    order other cases drew in. Rule changes and the reminder on/off comparison then see the
+    same draws for the same case."""
+    key = zlib.crc32(f"{case_id}|{purpose}|{extra}".encode())
+    return np.random.default_rng([seed, key])
+
+
+def _uniform_days(rng: np.random.Generator, key: list[float]) -> timedelta:
+    return timedelta(days=float(rng.uniform(key[0], key[1])))
+
+
+def draw_reply(
+    rng: np.random.Generator, probs: dict[str, float], cfg: dict[str, Any], window: timedelta
+) -> tuple[str, timedelta]:
+    """The customer's reply and its delay. Every draw is taken up front, so turning the
+    reminders on or off only changes what they act on (none -> reply, late -> on time),
+    never the underlying draws (common random numbers for ADR-042's comparison)."""
+    weights = np.array(list(probs.values()), dtype=float)
+    kind = str(rng.choice(list(probs), p=weights / weights.sum()))
+    delay = _uniform_days(rng, cfg["reply_day"])
+    rem = cfg["reminders"]
+    replied = {k: v for k, v in probs.items() if k != "none"}
+    w = np.array(list(replied.values()), dtype=float)
+    prompted_kind = str(rng.choice(list(replied), p=w / w.sum()))
+    prompted_delay = _uniform_days(rng, rem["reply_day"])
+    u_reply, u_on_time = rng.random(), rng.random()
+    if rem["enabled"]:  # day-4/6 reminders nudge some customers (ADR-042)
+        if kind == "none" and u_reply < rem["none_to_reply"]:
+            kind, delay = prompted_kind, prompted_delay
+        elif kind != "none" and delay > window and u_on_time < rem["late_to_on_time"]:
+            delay = prompted_delay
+    return kind, delay
+
+
 class Simulation:
     """One seed's 90-day run: scheduled actions on an injected clock."""
 
@@ -103,7 +140,8 @@ class Simulation:
         self.cfg, self.policy, self.ledger, self.labels = cfg, policy, ledger, labels
         self.late_share = late_share  # stress run: share of staff actions made late (ADR-041)
         self.responses: dict[str, str] = {}  # case -> none / genuine / partial (+ ":late")
-        self.rng = np.random.default_rng(seed)
+        self.rng = np.random.default_rng(seed)  # timing-only draws (staff, stress lateness)
+        self.seed = seed
         self.clock = ManualClock(datetime.fromisoformat(cfg["start"]))
         if audit_path.exists():  # keep the previous run's store; never edit one
             audit_path.replace(audit_path.with_suffix(".prev.sqlite"))
@@ -254,19 +292,8 @@ class Simulation:
         ).body  # fmt: skip
         self.engine.send_notice(case_id, channel, "system:notices", text)
         probs = self.cfg["responses"][self.group(case.account_id)]
-        weights = np.array(list(probs.values()), dtype=float)
-        kind = str(self.rng.choice(list(probs), p=weights / weights.sum()))
-        delay = self.days(self.cfg["reply_day"])
-        rem = self.cfg["reminders"]
-        if rem["enabled"]:  # day-4/6 reminders nudge some customers (ADR-042)
-            window = timedelta(days=self.policy.timers.explanation_days)
-            if kind == "none" and self.rng.random() < rem["none_to_reply"]:
-                replied = {k: v for k, v in probs.items() if k != "none"}
-                w = np.array(list(replied.values()), dtype=float)
-                kind = str(self.rng.choice(list(replied), p=w / w.sum()))
-                delay = self.days(rem["reply_day"])
-            elif kind != "none" and delay > window and self.rng.random() < rem["late_to_on_time"]:
-                delay = self.days(rem["reply_day"])
+        window = timedelta(days=self.policy.timers.explanation_days)
+        kind, delay = draw_reply(keyed_rng(self.seed, case_id, "reply"), probs, self.cfg, window)
         self.responses[case_id] = kind
         if kind != "none":
             self.at(self.clock.now() + delay, partial(self.reply, case_id, kind))
@@ -314,8 +341,9 @@ class Simulation:
             ref, group = case.times["referral"], self.group(case.account_id)
             if case.case_id not in self._followed:
                 self._followed.add(case.case_id)
-                ok = bool(self.rng.random() < self.cfg["edd"]["satisfactory"][group])
-                edd_at = self.late(ref + self.days(self.cfg["edd"]["days"]))
+                r = keyed_rng(self.seed, case.case_id, "edd")
+                ok = bool(r.random() < self.cfg["edd"]["satisfactory"][group])
+                edd_at = self.late(ref + _uniform_days(r, self.cfg["edd"]["days"]))
                 self.at(edd_at, partial(self.edd, case.case_id, ok))
                 if not any(self._is_police(case.case_id, x.source_id) for x in case.lines):
                     self._draw_direction(case.case_id, ref, None)
@@ -332,13 +360,15 @@ class Simulation:
 
     def _draw_direction(self, case_id: str, ref: datetime, source_id: str | None) -> None:
         pd_ = self.cfg["police_direction"]
-        r = self.rng.random()
+        rng = keyed_rng(self.seed, case_id, "direction", source_id or "case")
+        r, u_kind = rng.random(), rng.random()
+        within, late = _uniform_days(rng, pd_["within_day"]), _uniform_days(rng, pd_["late_day"])
         if r < pd_["within_share"] + pd_["late_share"]:
-            window = pd_["within_day"] if r < pd_["within_share"] else pd_["late_day"]
+            delay = within if r < pd_["within_share"] else late
             kind: Literal["continue", "release"] = (
-                "continue" if self.rng.random() < pd_["continue_share"] else "release"
+                "continue" if u_kind < pd_["continue_share"] else "release"
             )
-            self.at(ref + self.days(window), partial(self.direction, case_id, kind, source_id))
+            self.at(ref + delay, partial(self.direction, case_id, kind, source_id))
 
     def direction(
         self, case_id: str, kind: Literal["continue", "release"], source_id: str | None = None
