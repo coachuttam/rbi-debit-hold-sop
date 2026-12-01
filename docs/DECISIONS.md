@@ -747,6 +747,32 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Grievances (68(9)):** acknowledged and logged on receipt (already the case). A new "Complaints (MIS)" page shows filed, acknowledged on receipt, resolved in time, missed, open and median days.
 - **Tests:** `tests/workflow/test_rbi_rules.py`, including YAML edits that change the referral clock, the notice label and the direction sources. The two ADR-048 tests that asserted DECISION_REQUIRED were rewritten to 68(8).
 
+**F. Evidence re-run on the final engine** (1 Dec 2026, at 8f9b866 plus the parametrized day-31 test). The 90-day simulation took 649 s, sensitivity 1,988 s (45 runs) and the bundle 45 s. Seeds 42-46, mean over seeds, old (ADR-046 run) → new:
+
+| Headline (normal staff) | Old | New |
+|---|---|---|
+| Genuine-customer ₹ held at day 90 | ₹2.9L ± 2.2L | ₹6.8L ± 4.3L |
+| Median days to release, genuine customers who explained | 7.5 | 7.8 |
+| Median hold days, released cases | 16.5 | 11.0 |
+| Cases RELEASED | 90.4 | 86.6 |
+| CONTINUED_BY_ORDER | 115.6 | 117.0 |
+| INOPERATIVE_RULES | 112.6 | 115.0 |
+| ₹ released / ₹ continued | ₹61.9L / ₹92.0L | ₹55.5L / ₹98.4L |
+| Mule ₹ released | ₹22.0L | ₹19.4L |
+| Deadlines missed | 0 | 0 |
+| Stress run: deadlines missed | 48.8 | 50.0 (notice 33.6, decision 14.8, EDD 1.4, grievance 0.2) |
+| Escalations | 44.6 | 48.0 |
+
+- **Genuine ₹ held at day 90:** the rise comes almost entirely from police "continue" orders on genuine accounts (₹2.4L → ₹5.5L). The simulator draws those orders at random, whatever the truth. The new referral clock (7 days from the notice, 68(4)) moved referral times, so the random draws landed differently; seeds now range from ₹1.8L to ₹11.7L. INOPERATIVE_RULES on genuine accounts rose from ₹0.5L to ₹1.0L (68(8), no automatic release).
+- **Tracing:** unchanged (capture 80.1%, about 1 innocent account a seed, innocent ₹ about ₹0); the rules touch only the SOP engine.
+- **Sensitivity flags** (rule unchanged):
+  - **Genuine reply rates:** genuine ₹ at day 90 (+75%) is still flagged. Mule ₹ released is no longer flagged.
+  - **Victims per mule:** innocent accounts and mule ₹ released (+160%) are flagged. Genuine ₹ at day 90 is no longer flagged.
+  - **Request delay:** innocent accounts are flagged. Genuine ₹ at day 90 is no longer flagged.
+  - **Police continue-order rate:** still nothing flagged.
+  - The "Claims we can make" section was regenerated. Genuine customers who explain are now released in a median of at most 8.0 days at every level (was 8.2).
+- **Demo bundle:** rebuilt. The demo picks are unchanged (CASE000016, SIM-REQ000059 at day 7). Seed-42 genuine ₹ at day 90 went from ₹2.0L to ₹3.0L, and the bundle now includes 40 complaints for the MIS page.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

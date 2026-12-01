@@ -108,23 +108,18 @@ def test_direction_on_day_30_continues_and_edd_failure_goes_inoperative() -> Non
     assert e2.case(cid2).state == State.INOPERATIVE_RULES  # R10
 
 
-def test_unfinished_edd_on_day_31_continues_the_hold_with_an_alert() -> None:
-    # 68(8): release only with EDD satisfactory; otherwise inoperative rules, never auto-release
+@pytest.mark.parametrize("edd", [None, False])  # unfinished, unsatisfactory
+def test_day_31_without_satisfactory_edd_continues_the_hold(edd: bool | None) -> None:
+    # 68(8): day 31 counted from the referral; release only with EDD satisfactory
     e = engine()
-    cid = referred(e)
+    cid = referred(e)  # referred at the start of day 8
+    if edd is not None:
+        e.record_edd(cid, edd, "edd-team")
     go(e, 8 + 31, hour=0)
-    case = e.case(cid)
-    assert case.state == State.INOPERATIVE_RULES and "edd" in case.missed
-    assert "escalation:complete_edd" in [a for a, _ in case.alerts]
-    assert {x.status for x in case.lines} == {"continued"}  # hold continues
-
-
-def test_unsatisfactory_edd_on_day_31_goes_inoperative() -> None:
-    e = engine()
-    cid = referred(e)
-    e.record_edd(cid, False, "edd-team")
-    go(e, 8 + 31, hour=0)
-    assert e.case(cid).state == State.INOPERATIVE_RULES
+    case, events = e.case(cid), e.audit.events(cid)
+    assert case.state == State.INOPERATIVE_RULES and {x.status for x in case.lines} == {"continued"}
+    assert ("escalation:complete_edd" in [a for a, _ in case.alerts]) is (edd is None)
+    assert events[-2]["action"] == "CUSTOMER_NOTICE" and events[-2]["payload"]["clause"] == "68(8)"
 
 
 def test_day_31_release_with_another_line_continued_ends_continued_by_order() -> None:
