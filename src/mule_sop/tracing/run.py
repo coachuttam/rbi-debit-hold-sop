@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import time
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -28,7 +29,13 @@ from mule_sop.schemas import HoldProposal
 from mule_sop.simulator.builder import TXN_COLUMNS
 from mule_sop.simulator.params import load_params
 from mule_sop.simulator.run import simulate
-from mule_sop.tracing.evaluate import score_holds, summarise, taint_events, true_taint
+from mule_sop.tracing.evaluate import (
+    MergedHolds,
+    score_holds,
+    summarise,
+    taint_events,
+    true_taint,
+)
 from mule_sop.tracing.hold import (
     TracingParams,
     hold_proposals,
@@ -36,7 +43,7 @@ from mule_sop.tracing.hold import (
     load_tracing_params,
     naive_holds,
 )
-from mule_sop.tracing.ledger import build_ledger
+from mule_sop.tracing.ledger import Ledger, build_ledger
 from mule_sop.tracing.trace import Rule, naive_trace, trace
 
 BASELINE = "naive_baseline"
@@ -53,6 +60,10 @@ def _scenarios(p: TracingParams, ev: dict[str, Any]) -> list[Scenario]:
     for d in ev["delays_days"]:
         out += [(f"day {d:g}", str(m), p.min_confidence, float(d)) for m in (p.rule, BASELINE)]
     return out
+
+
+def _balance(ledger: Ledger, until: pd.Timestamp, account: str) -> float:
+    return ledger.balance_at(account, until)
 
 
 def run_seed(settings: Settings, p: TracingParams, seed: int) -> dict[str, Any]:
@@ -73,7 +84,9 @@ def run_seed(settings: Settings, p: TracingParams, seed: int) -> dict[str, Any]:
     scenarios = _scenarios(p, ev)
     rows: dict[tuple[str, str], list[dict[str, Any]]] = {(sc, m): [] for sc, m, _, _ in scenarios}
     example: list[HoldProposal] = []
-    for req in sim.police_requests.to_dict("records"):
+    merged = {m: MergedHolds() for sc, m, _, _ in scenarios if sc == "main"}
+    requests = sim.police_requests.sort_values("received_ts", kind="stable")  # receipt order
+    for req in requests.to_dict("records"):
         txn, request_id = str(req["txn_id"]), str(req["request_id"])
         reported = float(str(req["reported_amount"]))
         truth: dict[pd.Timestamp, tuple[pd.Series, pd.Series]] = {}
@@ -99,10 +112,13 @@ def run_seed(settings: Settings, p: TracingParams, seed: int) -> dict[str, Any]:
                 if scenario == "main" and method == p.rule and not example and len(holds) >= 3:
                     example = holds
             metrics = score_holds(holds, own, every, labels, roles, reached)
+            if scenario == "main":
+                merged[method].add(holds, partial(_balance, ledger, until), own, every)
             rows[(scenario, method)].append({"request_id": request_id, **metrics})
     results: dict[str, dict[str, dict[str, float]]] = {}
     for (scenario, method), per_request in rows.items():
         results.setdefault(scenario, {})[method] = summarise(per_request)
+    results["merged"] = {m: mh.summary(labels) for m, mh in merged.items()}
     return {
         "seed": seed,
         "results": results,
@@ -135,7 +151,11 @@ ROWS = [
     ("mule accounts wrongly flagged likely innocent", "mules_flagged_innocent", ""),
     ("deep merchants reached by the trace", "deep_merchants_reached", ""),
     ("deep merchants held", "deep_merchants_held", ""),
+    ("accounts with 2+ complaints", "multi_complaint_accounts", ""),
+    ("₹ proposed but cut by the ledger cap", "cut_by_cap", "money"),
 ]
+MERGED = ["capture", "tainted_held", "innocent_inr_held", "held_inr", "accounts_held",
+          "innocent_accounts_held", "multi_complaint_accounts", "cut_by_cap"]  # fmt: skip
 SHORT = [
     "capture",
     "innocent_inr_held",
@@ -173,8 +193,9 @@ def headline(runs: list[dict[str, Any]], p: TracingParams) -> str:
 CAVEATS = [
     "Ground truth is the simulator's random-order taint (ADR-035): no allocation rule "
     "matches it by construction; real tracing has no ground truth at all.",
-    "Each request is traced alone; holds from several complaints on one account are not "
-    "merged. Day 0 means the request arrives with the victim credit (money not yet moved).",
+    "The main, floor and delay tables trace and score each request alone; the merged "
+    "table sums lines per account (ADR-046). Day 0 means the request arrives with the "
+    "victim credit (money not yet moved).",
     "Innocent ₹ held counts money beyond the account's true taint from all complaints; "
     "other victims' money frozen under a complaint is not counted as innocent.",
     "Genuine merchants are planted 5-10 hops deep with small tainted amounts (ADR-035); real "
@@ -203,6 +224,17 @@ def report(runs: list[dict[str, Any]], p: TracingParams) -> str:
     ]
     main = [(str(m), "main", str(m)) for m in [*p.rules, BASELINE]]
     lines += _table(runs, main, [r[1] for r in ROWS])
+    lines += [
+        "",
+        "## Merged across complaints (per account, ledger total <= balance; ADR-046)",
+        "",
+        "Complaints in receipt order; each account's lines are summed and capped at its "
+        "balance, as the SOP engine's ledger does. Innocent ₹ = merged hold beyond the "
+        "account's true taint from all complaints. Accounts are counted once.",
+        "",
+    ]
+    merged_cols = [(str(m), "merged", str(m)) for m in [*p.rules, BASELINE]]
+    lines += _table(runs, merged_cols, MERGED)
     lines += ["", f"## Confidence floor trade-off ({p.rule}, decay {p.decay} per hop)", ""]
     floors = [(f"min_confidence {f:g}", f"floor {f:g}", str(p.rule)) for f in ev["floors"]]
     lines += _table(runs, floors, [*SHORT, "tainted_held", "held_inr"])

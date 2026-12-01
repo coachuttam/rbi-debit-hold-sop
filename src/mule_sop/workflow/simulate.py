@@ -117,6 +117,7 @@ class Simulation:
         self._followed: set[str] = set()
         self._alerts_seen: set[tuple[str, str]] = set()
         self.sources: dict[str, list[dict[str, Any]]] = {}  # case -> what led to it (Step 7)
+        self.cut_by_cap = 0.0  # ₹ proposed but not placed: ledger total <= balance (ADR-046)
 
     # -- plumbing -----------------------------------------------------------------------
     def _balance(self, account: str, when: datetime) -> float:
@@ -208,9 +209,19 @@ class Simulation:
             self.engine.reject(case_id, source, self.staff("checker"), reason)
             return
         was = case.state
-        self.engine.approve(case_id, source, self.staff("checker"), self.staff("checker_level"))
+        asked = next(p.amount for p in case.pending if p.source_id == source)
+        placed = self.engine.approve(
+            case_id, source, self.staff("checker"), self.staff("checker_level")
+        )
         if any(p.source_id == source for p in case.pending):  # account-level: 2nd approver
-            self.engine.approve(case_id, source, self.staff("second"), self.staff("second_level"))
+            placed = self.engine.approve(
+                case_id, source, self.staff("second"), self.staff("second_level")
+            )
+        if was in HELD:  # a further complaint on a held account: cut by the ledger cap
+            self.cut_by_cap += max(asked - placed, 0.0)
+        balance = max(self._balance(case.account_id, self.clock.now()), 0.0)
+        if case.active_total() > balance + 0.01:  # merged ledger invariant (ADR-039, ADR-046)
+            raise AssertionError(f"{case_id}: lines {case.active_total()} > balance {balance}")
         if was == State.PROPOSED and case.state == State.HOLD_PLACED:
             self.after_hold(case_id)
 
@@ -286,26 +297,49 @@ class Simulation:
             self.engine.act_on_alert(case_id, alert, action, "officer-2")
 
     def follow_referrals(self) -> None:
-        self.follow_alerts()
-        pd_ = self.cfg["police_direction"]
-        for case in self.engine.cases.values():
-            if "referral" not in case.times or case.case_id in self._followed:
-                continue
-            self._followed.add(case.case_id)
-            ref, group = case.times["referral"], self.group(case.account_id)
-            ok = bool(self.rng.random() < self.cfg["edd"]["satisfactory"][group])
-            edd_at = self.late(ref + self.days(self.cfg["edd"]["days"]))
-            self.at(edd_at, partial(self.edd, case.case_id, ok))
-            r = self.rng.random()
-            if r < pd_["within_share"] + pd_["late_share"]:
-                window = pd_["within_day"] if r < pd_["within_share"] else pd_["late_day"]
-                kind: Literal["continue", "release"] = (
-                    "continue" if self.rng.random() < pd_["continue_share"] else "release"
-                )
-                self.at(ref + self.days(window), partial(self.direction, case.case_id, kind))
+        """EDD once per referred case; police directions per complaint line (ADR-046).
 
-    def direction(self, case_id: str, kind: Literal["continue", "release"]) -> None:
-        self.engine.authority_direction(case_id, kind, "police:PS-SIM", "legal-1")
+        Each police line draws its own direction (a police station directs on its own
+        complaint); a case with no police line draws one whole-case direction, as before.
+        Lines added after the referral are drawn from their own placement.
+        """
+        self.follow_alerts()
+        for case in self.engine.cases.values():
+            if "referral" not in case.times:
+                continue
+            ref, group = case.times["referral"], self.group(case.account_id)
+            if case.case_id not in self._followed:
+                self._followed.add(case.case_id)
+                ok = bool(self.rng.random() < self.cfg["edd"]["satisfactory"][group])
+                edd_at = self.late(ref + self.days(self.cfg["edd"]["days"]))
+                self.at(edd_at, partial(self.edd, case.case_id, ok))
+                if not any(self._is_police(case.case_id, x.source_id) for x in case.lines):
+                    self._draw_direction(case.case_id, ref, None)
+            for line in case.lines:
+                key = f"{case.case_id}:{line.source_id}"
+                if key in self._followed or not self._is_police(case.case_id, line.source_id):
+                    continue
+                self._followed.add(key)
+                if line.status == "active":
+                    self._draw_direction(case.case_id, max(ref, line.placed_at), line.source_id)
+
+    def _is_police(self, case_id: str, source_id: str) -> bool:
+        return any(s.get("request_id") == source_id for s in self.sources.get(case_id, []))
+
+    def _draw_direction(self, case_id: str, ref: datetime, source_id: str | None) -> None:
+        pd_ = self.cfg["police_direction"]
+        r = self.rng.random()
+        if r < pd_["within_share"] + pd_["late_share"]:
+            window = pd_["within_day"] if r < pd_["within_share"] else pd_["late_day"]
+            kind: Literal["continue", "release"] = (
+                "continue" if self.rng.random() < pd_["continue_share"] else "release"
+            )
+            self.at(ref + self.days(window), partial(self.direction, case_id, kind, source_id))
+
+    def direction(
+        self, case_id: str, kind: Literal["continue", "release"], source_id: str | None = None
+    ) -> None:
+        self.engine.authority_direction(case_id, kind, "police:PS-SIM", "legal-1", source_id)
 
     def edd(self, case_id: str, ok: bool) -> None:
         if self.engine.case(case_id).state == State.EDD_IN_PROGRESS:
@@ -439,6 +473,9 @@ def metrics(sim: Simulation, end: datetime) -> dict[str, Any]:
         "police_cases": sum(c.flow == "police" for c in cases),
         "bank_cases": sum(c.flow == "bank" for c in cases),
         "holds_placed": len(held),
+        "multi_line_cases": sum(len(c.lines) >= 2 for c in held),
+        "mixed_outcome_cases": sum(len({x.status for x in c.lines}) >= 2 for c in held),
+        "inr_cut_by_cap": sim.cut_by_cap,
         "missed": missed,
         "missed_total": int(sum(missed.values())),
         "states": states,
@@ -640,6 +677,9 @@ def report(
         ("cases: police flow", _ms(_get(runs, "police_cases"))),
         ("cases: bank flow", _ms(_get(runs, "bank_cases"))),
         ("holds placed", _ms(_get(runs, "holds_placed"))),
+        ("cases with 2+ complaint lines (merged ledger)", _ms(_get(runs, "multi_line_cases"))),
+        ("  of which lines ended differently", _ms(_get(runs, "mixed_outcome_cases"))),
+        ("₹ proposed but cut by the ledger cap", _ms(_get(runs, "inr_cut_by_cap"), money=True)),
         ("median hold days, all held (open ones to day 90)", _ms(_get(runs, "median_hold_days"))),
         ("median hold days, released cases", _ms(_get(runs, "median_hold_days_released"))),
         ("₹ released", _ms(_get(runs, "inr", "released"), money=True)),

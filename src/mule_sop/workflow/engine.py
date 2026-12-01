@@ -367,26 +367,37 @@ class SopEngine:
             self._set(case, State.RELEASED, actor, {"why": "every complaint released"})
 
     def authority_direction(
-        self, case_id: str, kind: Literal["continue", "release"], authority: str, actor: str
-    ) -> None:
-        """A police/court/tribunal direction, from any state (R11); the customer is told."""
+        self, case_id: str, kind: Literal["continue", "release"], authority: str, actor: str,
+        source_id: str | None = None,
+    ) -> None:  # fmt: skip
+        """A police/court/tribunal direction, from any state (R11); the customer is told.
+
+        With `source_id` the direction covers that one complaint's line; the case keeps its
+        other active lines and closes only when none remain (then CONTINUED_BY_ORDER if any
+        line was continued by order, else RELEASED). Without it, every active line.
+        """
         case = self.cases[case_id]
         now = self.clock.now()
-        if kind == "release":
-            for line in case.lines:
-                if line.status == "active":
-                    line.status, line.closed_at = "released", now
-            target = State.RELEASED
-        else:
-            active = [line for line in case.lines if line.status == "active"]
-            for line in active:
-                line.status, line.closed_at = "continued", now
-            if not active:  # nothing held any more: a new hold needs maker-checker again
-                self._log(case, actor, "DIRECTION_WITH_NOTHING_HELD", {"authority": authority})
-            target = State.CONTINUED_BY_ORDER
+        status: Literal["released", "continued"] = "released" if kind == "release" else "continued"
+        active = [line for line in case.lines if line.status == "active"]
+        targets = [x for x in active if source_id is None or x.source_id == source_id]
+        for line in targets:
+            line.status, line.closed_at = status, now
         payload = {"authority": authority, "kind": kind, "from": str(case.state)}
-        case.close_reason = f"authority direction: {kind}"
-        self._set(case, target, actor, payload)
+        if source_id is not None:
+            payload["source_id"] = source_id
+        remaining = len(active) - len(targets)
+        if not targets:  # nothing held any more: a new hold needs maker-checker again
+            self._log(case, actor, "DIRECTION_WITH_NOTHING_HELD", payload)
+        if remaining > 0:  # other complaints' lines stay held; the case continues
+            self._log(case, actor, f"LINE_{status.upper()}_BY_DIRECTION", payload)
+        else:
+            continued = kind == "continue" or (
+                source_id is not None and any(x.status == "continued" for x in case.lines)
+            )
+            target = State.CONTINUED_BY_ORDER if continued else State.RELEASED
+            case.close_reason = f"authority direction: {'continue' if continued else 'release'}"
+            self._set(case, target, actor, payload)
         self._log(case, "system", "CUSTOMER_NOTIFIED_OF_DIRECTION", {"authority": authority})
 
     # -- alerts ---------------------------------------------------------------------------

@@ -51,3 +51,23 @@ def test_score_holds_splits_tainted_and_innocent() -> None:
     assert m["innocent_accounts_held"] == 1 and m["innocent_flagged"] == 1
     s = summarise([{"request_id": "R", **m}])
     assert s["capture"] == pytest.approx(1.0) and s["requests"] == 1
+
+
+def test_merged_holds_cap_at_balance_and_count_each_account_once() -> None:
+    from mule_sop.tracing.evaluate import MergedHolds
+
+    def hold(account: str, amount: float) -> HoldProposal:
+        return HoldProposal(account_id=account, amount=amount, trace_path=[account],
+                            confidence=1, reasons=[])  # fmt: skip
+
+    labels = pd.Series({"M": "mule", "SHOP": "normal"})
+    every = pd.Series({"M": 1200.0, "SHOP": 300.0})
+    m = MergedHolds()
+    m.add([hold("M", 1000.0)], lambda a: 1200.0, pd.Series({"M": 1000.0}), every)
+    m.add([hold("M", 500.0), hold("SHOP", 400.0)], {"M": 1200.0, "SHOP": 400.0}.__getitem__,
+          pd.Series({"M": 200.0}), every)  # fmt: skip
+    s = m.summary(labels)
+    assert s["held_inr"] == 1600.0 and s["cut_by_cap"] == 300.0  # M: 1000 + 200, cap 1200
+    assert s["tainted_held"] == 1200.0 and s["innocent_inr_held"] == 100.0  # SHOP 400 - 300
+    assert s["accounts_held"] == 2 and s["innocent_accounts_held"] == 1
+    assert s["multi_complaint_accounts"] == 1 and s["capture"] == pytest.approx(1.0)

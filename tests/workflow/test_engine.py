@@ -171,6 +171,41 @@ def test_ledger_never_exceeds_balance_and_releases_per_complaint() -> None:
     assert e.case(cid).state == State.RELEASED
 
 
+def test_direction_per_complaint_keeps_other_lines_held() -> None:
+    e = engine(balances={"ACC": 10_000.0})
+    cid = referred(e)  # C1: 5,000, referred on day 8
+    e.propose(cid, "analyst-1", 8_000.0, "C2", ["traced"])
+    assert e.approve(cid, "C2", "officer-2", "senior_officer") == 5_000.0  # ledger cap
+    go(e, 12)
+    e.authority_direction(cid, "release", "police:PS-A", "legal-1", source_id="C1")
+    case = e.case(cid)
+    assert case.state == State.EDD_IN_PROGRESS and case.active_total() == 5_000.0
+    go(e, 15)
+    e.authority_direction(cid, "continue", "police:PS-B", "legal-1", source_id="C2")
+    assert case.state == State.CONTINUED_BY_ORDER
+    assert {x.source_id: x.status for x in case.lines} == {"C1": "released", "C2": "continued"}
+
+
+def test_last_line_released_after_another_continued_stays_continued_by_order() -> None:
+    e = engine(balances={"ACC": 10_000.0})
+    cid = referred(e)
+    e.propose(cid, "analyst-1", 1_000.0, "C2", ["traced"])
+    e.approve(cid, "C2", "officer-2", "senior_officer")
+    e.authority_direction(cid, "continue", "police:PS-A", "legal-1", source_id="C1")
+    e.authority_direction(cid, "release", "police:PS-B", "legal-1", source_id="C2")
+    assert e.case(cid).state == State.CONTINUED_BY_ORDER
+
+
+def test_direction_for_a_line_no_longer_held_closes_as_before() -> None:
+    e = engine()
+    cid = referred(e)
+    e.record_edd(cid, True, "edd-team")
+    go(e, 8 + 31, hour=0)  # R10 release
+    e.authority_direction(cid, "continue", "police:PS-A", "legal-1", source_id="C1")
+    assert e.case(cid).state == State.CONTINUED_BY_ORDER  # recorded; nothing held
+    assert e.case(cid).lines[0].status == "released"
+
+
 def test_no_balance_means_nothing_held() -> None:
     e = engine(balances={"ACC": 0.0})
     case = e.flag("ACC", "police", "C1", "system", {})

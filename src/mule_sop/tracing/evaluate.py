@@ -9,10 +9,14 @@ Per police request, at its trace time (`received_ts`):
   victims' money frozen under a complaint is not innocent);
 - innocent accounts held: held accounts not labelled mule (and how many were flagged
   likely innocent); accounts held.
+
+`merge_holds` adds the merged view (ADR-046): complaints in receipt order, each account's
+lines summed and capped at its balance (the SOP engine's ledger rule), scored per account.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import pandas as pd
@@ -91,3 +95,54 @@ def summarise(per_request: list[dict[str, Any]]) -> dict[str, float]:
     )
     out["requests"] = float(len(frame))
     return out
+
+
+class MergedHolds:
+    """Holds of several complaints merged per account, as the SOP engine's ledger does.
+
+    Each complaint adds a line capped at balance minus the account's earlier lines
+    (ledger total <= balance). Innocent ₹ is the part of a line beyond what is left of the
+    account's true taint from all complaints after its earlier lines; capture counts only
+    the line's own complaint's taint, so it stays comparable with the per-request view.
+    """
+
+    def __init__(self) -> None:
+        self.held: dict[str, float] = {}
+        self.lines: dict[str, int] = {}
+        self.out = {"tainted_held": 0.0, "innocent_inr_held": 0.0, "held_inr": 0.0,
+                    "cut_by_cap": 0.0, "tainted_in_system": 0.0}  # fmt: skip
+
+    def add(
+        self,
+        holds: list[HoldProposal],
+        balance: Callable[[str], float],
+        own: pd.Series,
+        every: pd.Series,
+    ) -> None:
+        self.out["tainted_in_system"] += float(own.sum())
+        for h in holds:
+            if h.amount <= 0:
+                continue
+            a, prior = h.account_id, self.held.get(h.account_id, 0.0)
+            line = min(h.amount, max(max(balance(a), 0.0) - prior, 0.0))
+            self.out["cut_by_cap"] += h.amount - line
+            if line <= 0:
+                continue
+            any_taint = min(line, max(float(every.get(a, 0.0)) - prior, 0.0))
+            self.out["tainted_held"] += min(any_taint, float(own.get(a, 0.0)))  # its own victim
+            self.out["innocent_inr_held"] += line - any_taint
+            self.out["held_inr"] += line
+            self.held[a] = prior + line
+            self.lines[a] = self.lines.get(a, 0) + 1
+
+    def summary(self, labels: pd.Series) -> dict[str, float]:
+        out = dict(self.out)
+        out["capture"] = (
+            out["tainted_held"] / out["tainted_in_system"] if out["tainted_in_system"] else 0.0
+        )
+        out["accounts_held"] = float(len(self.held))
+        out["innocent_accounts_held"] = float(
+            sum(labels.get(a) != Label.MULE.value for a in self.held)
+        )
+        out["multi_complaint_accounts"] = float(sum(n >= 2 for n in self.lines.values()))
+        return out
