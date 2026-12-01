@@ -8,7 +8,6 @@ Docs: [Report](docs/REPORT.md) · [Claims](docs/CLAIMS.md) · [Model card](docs/
 
 - **Live demo:** https://rbi-debit-hold-sop.streamlit.app
 - **Project site:** https://coachuttam.github.io/rbi-debit-hold-sop/
-- **Walkthrough:** _link to be added_ (recording of the 9-step demo)
 
 Start with Demo mode in the sidebar and click Next through the 9 steps (about 5 minutes).
 
