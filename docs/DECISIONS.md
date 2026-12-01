@@ -470,9 +470,16 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Context only (no claim):** behaviour alone; precision (normal accounts overlap across seeds, so the false-positive side is correlated); the share of this run's mule accounts already seen in seeds 44-66.
 - **Production:** `fusion.components.gnn` stays off until this test decides. If (c) shows a gain, switching it on in the IBM track is a separate owner decision.
 
+
+**Confirmatory test: results** (1 Dec 2026, `python -m mule_sop.detection.gnn_eval --confirm` at 91d4b34, plan c618d20 unchanged; `outputs/detection/gnn_confirm.md`; awaiting owner review):
+- **Size:** 23 fresh seeds (67-89), 11.8 ± 1.5 mules per seed, 272 (seed, mule) units, 237 distinct mule accounts (72 of them were also mules in seeds 44-66).
+- **Recall, mean ± sd over seeds, fused without GNN → (c):** 0.1%: 0.056 ± 0.069 → 0.050 ± 0.059. 0.5%: 0.156 ± 0.133 → 0.188 ± 0.124. 1%: 0.307 ± 0.144 → 0.284 ± 0.125. Behaviour (context): 0.035, 0.123, 0.206.
+- **Pre-registered claim** (pooled recall gain at 0.5%, 95% clustered bootstrap, 10,000 draws): fused without GNN 0.162, (c) 0.191, gain +0.029 [-0.025, +0.084]: **no claim** (the interval includes 0).
+- **Precision (context only, correlated across seeds):** at 0.5%, 0.051 → 0.058; at 1%, 0.051 → 0.042.
+- **Reading:** on fresh seeds, adding the rank-averaged GNN to the fused score shows no gain that can be distinguished from zero. The direction is mixed by budget (up at 0.5%, down at 0.1% and 1%). Per the plan, `fusion.components.gnn` stays off.
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
 - Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
-- GNN in fusion: IBM track first, held-out test period with as-of graphs (ADR-044); off in production until the confirmatory test (seeds 67-89) decides; simulated graph later (ADR-023).
+- GNN in fusion: IBM track first, held-out test period with as-of graphs (ADR-044); off in production (confirmatory test on seeds 67-89: no claim); simulated graph later (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).
