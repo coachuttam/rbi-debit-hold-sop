@@ -9,12 +9,16 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import yaml
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LOCAL_ROW_LIMIT = 200_000  # laptop cap (8 GB RAM); graph-aware sample, ADR-016
+
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 class Settings(BaseSettings):
@@ -31,9 +35,19 @@ class Settings(BaseSettings):
     local_max_rows: int = Field(default=200_000, gt=0, le=LOCAL_ROW_LIMIT)
     policy_file: Path = Path("configs/policy/india_rbi_2026.yaml")
     simulator_file: Path = Path("configs/simulator.yaml")
-    ollama_host: str = "http://localhost:11434"
+    ollama_host: str = "http://localhost:11434"  # local only (ADR-004): case data never leaves
     ollama_model: str = "llama3.1:8b"
     seed: int = 42
+
+    @field_validator("ollama_host")
+    @classmethod
+    def _local_ollama(cls, value: str) -> str:
+        """Refuse a non-local Ollama: drafts carry case data, which stays on this machine."""
+        host = urlparse(value if "://" in value else f"http://{value}").hostname
+        if host not in LOCAL_HOSTS:
+            raise ValueError(f"OLLAMA_HOST must be local ({', '.join(sorted(LOCAL_HOSTS))}), "
+                             f"got {host!r} (ADR-004)")  # fmt: skip
+        return value
 
 
 def load_yaml(path: Path) -> dict[str, Any]:

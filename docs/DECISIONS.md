@@ -694,6 +694,13 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 
 
 
+## ADR-048: Step 13 review fixes (1 Dec 2026, owner-approved)
+**A. Security:**
+- **Untrusted text is inert.** The customer's explanation is escaped in the referral Markdown (`plain_md`), and the app shows it as plain text (`split_referral` + `st.text`). LLM grounds have their HTML escaped and Markdown control characters turned into entities (`inert`). Live drafts render as plain text. The source viewer renders Markdown only for the evidence reports; every other file shows as plain text. Before this, a customer's words or the model's output could render a link, or an image whose URL the browser fetches.
+- **Localhost only.** The demo app listens on `localhost` (`.streamlit/config.toml`).
+- **Ollama must be local.** `Settings` refuses a non-local `OLLAMA_HOST`, from code or from the environment, because case data stays on this machine (ADR-004).
+- **Tests:** `tests/test_security.py`.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

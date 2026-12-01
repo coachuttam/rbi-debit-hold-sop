@@ -25,7 +25,9 @@ from mule_sop.app.data import (
     fact_texts,
     late_headline,
     load_bundle,
+    renders_as_markdown,
     safe_source,
+    split_referral,
     str_cases,
     str_files,
     tidy_citations,
@@ -508,7 +510,11 @@ def show_str(cid: str) -> None:
     facts = {k: d().text(v) for k, v in fact_texts(dr["facts_section"]).items()}
     drafted = files["package"].get("generated_at")
     with st.expander("Referral package", expanded=False):
-        md(drafted_label(files["referral_md"]))
+        before, explanation, after = split_referral(drafted_label(files["referral_md"]))
+        md(before)
+        if explanation is not None:
+            st.text(d().text(explanation))  # the customer's own words: plain text, never Markdown
+        md(after)
     st.subheader("Hybrid STR draft (pre-generated)")
     if drafted:
         st.markdown(pill(f"drafted at referral {when(drafted)[:11]}", OK), unsafe_allow_html=True)
@@ -548,8 +554,8 @@ def live_draft(package: dict[str, Any]) -> None:
         dr = draft_str(ReferralPackage.model_validate(package), s,
                       ollama_chat_fn(s, Settings().ollama_host))  # fmt: skip
     st.write(f"Source: {dr.source} · {dr.seconds:.0f} s")
-    for chk in dr.checks:
-        md(f"- {'**[CHECK]** ' if chk['problems'] else ''}{chk['sentence']}")
+    for chk in dr.checks:  # LLM output: plain text, never Markdown or HTML
+        st.text(f"{'[CHECK] ' if chk['problems'] else ''}{d().text(chk['sentence'])}")
 
 
 def policy_page() -> None:
@@ -606,7 +612,10 @@ def source_page(relative: str) -> None:
         st.error(str(err))
         return
     st.caption(f"Last written {datetime.fromtimestamp(path.stat().st_mtime):%d %b %Y %H:%M}")
-    md(path.read_text())
+    if renders_as_markdown(relative):
+        md(path.read_text())
+    else:  # packages, drafts and logs hold untrusted text: plain only
+        st.code(d().text(path.read_text()), language=None)
 
 
 # -- demo mode --------------------------------------------------------------------------------

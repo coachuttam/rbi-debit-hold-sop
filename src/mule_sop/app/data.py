@@ -293,6 +293,16 @@ def fact_texts(facts_section: list[str]) -> dict[str, str]:
     return out
 
 
+INERT = {"[": "&#91;", "]": "&#93;", "(": "&#40;", ")": "&#41;", "!": "&#33;", "*": "&#42;",
+         "_": "&#95;", "`": "&#96;", "~": "&#126;", "#": "&#35;", "|": "&#124;"}  # fmt: skip
+
+
+def inert(text: str) -> str:
+    """LLM text for an HTML block: tags escaped and Markdown controls as entities, so no
+    link, image or tag can render."""
+    return "".join(INERT.get(ch, ch) for ch in html.escape(text, quote=True))
+
+
 def cite_html(sentence: str, facts: dict[str, str]) -> str:
     """The sentence as HTML with each cited fact id ([F05] or [F05, F04]) showing its fact on
     hover."""
@@ -305,7 +315,7 @@ def cite_html(sentence: str, facts: dict[str, str]) -> str:
     parts = CITATIONS.split(sentence)  # text, ids, text, ids, ...
     out = [
         "[" + ", ".join(tag(f.strip()) for f in part.split(",")) + "]" if i % 2
-        else html.escape(part)
+        else inert(part)
         for i, part in enumerate(parts)
     ]  # fmt: skip
     return "".join(out)
@@ -380,3 +390,32 @@ def tidy_citations(sentence: str) -> str:
         ids = re.findall(r"F\d+", before.group(1)) + ids
         head = head[: before.start()].rstrip()
     return f"{head} [{', '.join(dict.fromkeys(ids))}]{m.group(1)}"
+
+
+EXPLANATION_HEADING = "## Customer explanation"
+BACKSLASHED = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|~])")
+
+
+def split_referral(referral_md: str) -> tuple[str, str | None, str]:
+    """(markdown before, the customer's explanation as plain text, markdown after).
+
+    The customer's own words are untrusted: the app shows them as plain text, never as
+    Markdown. Packages written before escaping (ADR-047 review) and after both work: any
+    backslash escapes are undone first, so the plain text reads as the customer wrote it.
+    """
+    lines = referral_md.splitlines()
+    start = next((i for i, x in enumerate(lines) if x.startswith(EXPLANATION_HEADING)), None)
+    if start is None:
+        return referral_md, None, ""
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")),
+               len(lines))  # fmt: skip
+    body = [x[2:] if x.startswith("> ") else x for x in lines[start + 1 : end] if x.strip()]
+    text = html.unescape(BACKSLASHED.sub(r"\1", " ".join(body)))
+    before = "\n".join(lines[: start + 1])
+    return before, text, "\n".join(lines[end:])
+
+
+def renders_as_markdown(relative: str) -> bool:
+    """Only the evidence reports render as Markdown in the source viewer; any other file
+    (referral packages, drafts, logs) is shown as plain text."""
+    return relative in {file for _, _, file, _, _ in EVIDENCE}

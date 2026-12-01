@@ -4,3 +4,6 @@ toolbarMode = "minimal"
 
 [browser]
 gatherUsageStats = false
+
+[server]
+address = "localhost"  # never listen on the network: case data and the live-LLM button

@@ -8,6 +8,8 @@ alerts), the simulated transactions and the append-only audit log.
 
 from __future__ import annotations
 
+import html
+import re
 from datetime import datetime
 from typing import Any
 
@@ -38,6 +40,15 @@ EXPLANATIONS = {  # synthetic customer explanations by reply type (Step 7 sample
     "partial": "Some friends sent me money and I passed it on as they asked. I do not "
     "remember who they were.",
 }
+
+
+MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+\-.!|~])")
+
+
+def plain_md(text: str) -> str:
+    """Untrusted text (customer's words, LLM output) made inert in Markdown: HTML and every
+    Markdown control character escaped, so no link, image or tag can render."""
+    return MD_SPECIAL.sub(r"\\\1", html.escape(text, quote=False)).replace("\n", " ")
 
 
 class Txn(BaseModel):
@@ -231,7 +242,7 @@ def to_markdown(pkg: ReferralPackage) -> str:
     lines += ["", "## Deadlines", *[f"- {k}: {v}" for k, v in pkg.deadlines.items()], ""]
     lines.append("## Customer explanation (customer's own words, unverified)")
     explained = pkg.customer_explanation
-    lines.append(f"> {explained['text']}" if explained else "None received in time.")
+    lines.append(f"> {plain_md(str(explained['text']))}" if explained else "None received in time.")
     lines += ["", "## Timeline (audit log)"]
     lines += [f"- {e['ts']} {e['actor']}: {e['action']}" for e in pkg.timeline]
     return "\n".join(lines) + "\n"
