@@ -124,6 +124,9 @@ Synthetic data; each claim holds over every level tested here, one assumption va
 - **Data:** synthetic throughout. Behaviour rates (replies, police orders, EDD) are
   assumptions; the sensitivity flags name the results that depend on them
   (`outputs/sensitivity/metrics.json` § assumptions.*.flags).
+- **External score slot not connected:** the slot for MuleHunter or similar exists
+  (`fusion.components.external`), but no score is supplied; no result here contains an
+  external component.
 - **Simulated ledger:** it ignores holds, so held money can still leave in the data. In
   production, core banking enforces the hold.
 - **Audit log:** tamper-evident, not tamper-proof (unkeyed SHA-256 chain).
@@ -137,5 +140,5 @@ Synthetic data; each claim holds over every level tested here, one assumption va
 - **Multi-level nodal officers** (68(9)(i)): Regional, Zonal and Head Office; the prototype
   has one.
 - **Keyed audit chain:** HMAC with an external key, plus WORM storage or external anchoring.
-- **MuleHunter.AI integration:** its score replaces the simulated "external score" input.
+- **MuleHunter.AI integration:** connect its score to the external score slot (not connected today).
 - **GNN fine-tune on a graph we can trust** (deferred, ADR-045).

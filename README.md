@@ -90,6 +90,7 @@ Full write-up: [docs/REPORT.md](docs/REPORT.md).
 ## Limitations
 
 - **Synthetic data throughout.** Customer reply rates, police orders and EDD outcomes are assumptions.
+- **External score slot not connected:** the slot for MuleHunter or similar exists (`fusion.components.external`), but no score is supplied; the app shows "not connected", and no result contains an external component.
 - **Simulated ledger:** it ignores holds, so held money can still leave in the data; in production core banking enforces the hold.
 - **Audit log:** tamper-evident, not tamper-proof (unkeyed hash chain). Production needs a keyed chain plus WORM storage or external anchoring.
 - **STR model:** `aml-student-typology2` was trained for typology notes, not STRs; the STR format is not yet aligned with FIU-IND.

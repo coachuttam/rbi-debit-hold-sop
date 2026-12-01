@@ -327,6 +327,9 @@ and sends {demo['ours_review']} innocent accounts to review instead of holding t
 - **Data:** synthetic throughout. Behaviour rates (replies, police orders, EDD) are
   assumptions; the sensitivity flags name the results that depend on them
   ({sens['flags_cite']}).
+- **External score slot not connected:** the slot for MuleHunter or similar exists
+  (`fusion.components.external`), but no score is supplied; no result here contains an
+  external component.
 - **Simulated ledger:** it ignores holds, so held money can still leave in the data. In
   production, core banking enforces the hold.
 - **Audit log:** tamper-evident, not tamper-proof (unkeyed SHA-256 chain).
@@ -340,7 +343,7 @@ and sends {demo['ours_review']} innocent accounts to review instead of holding t
 - **Multi-level nodal officers** (68(9)(i)): Regional, Zonal and Head Office; the prototype
   has one.
 - **Keyed audit chain:** HMAC with an external key, plus WORM storage or external anchoring.
-- **MuleHunter.AI integration:** its score replaces the simulated "external score" input.
+- **MuleHunter.AI integration:** connect its score to the external score slot (not connected today).
 - **GNN fine-tune on a graph we can trust** (deferred, ADR-045).
 """
 
@@ -376,8 +379,9 @@ def model_card(n: dict[str, Any]) -> str:
 - **Results:** IBM track, fused recall {d['ibm_recall'][2]} and precision
   {d['ibm_precision'][2]} at 0.5%; false-positive rate on normal accounts
   {d['ibm_fp_normal'][7]} ({d['cite_ibm']}).
-- **The external score** shown in the app is this fused score, labelled "simulated — stands in
-  for MuleHunter or similar".
+- **External score:** the slot (`fusion.components.external`) exists for MuleHunter or similar,
+  but no score is supplied, so fusion and every result here run without it. The app shows the
+  fused score as the "detection score" and the external score as "not connected".
 
 ## STR drafting LLM: `{st['model']}`
 

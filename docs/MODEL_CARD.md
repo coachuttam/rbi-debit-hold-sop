@@ -27,8 +27,9 @@
 - **Results:** IBM track, fused recall 22.1 ± 11.5% and precision
   5.99 ± 3.53% at 0.5%; false-positive rate on normal accounts
   0.608 ± 0.0832% (`outputs/detection/report.md` § IBM-only track › Headline: median days from first credit to flag (0.5%); By budget).
-- **The external score** shown in the app is this fused score, labelled "simulated — stands in
-  for MuleHunter or similar".
+- **External score:** the slot (`fusion.components.external`) exists for MuleHunter or similar,
+  but no score is supplied, so fusion and every result here run without it. The app shows the
+  fused score as the "detection score" and the external score as "not connected".
 
 ## STR drafting LLM: `aml-student-typology2`
 

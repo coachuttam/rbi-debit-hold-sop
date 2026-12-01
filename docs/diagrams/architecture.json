@@ -41,12 +41,19 @@
    "id": "mulehunter",
    "type": "external",
    "label": "External score slot",
-   "sublabel": "simulated, stands in for MuleHunter",
+   "sublabel": "not connected; e.g. MuleHunter",
    "sources": [
     {
-     "path": "src/mule_sop/app/data.py",
-     "line": 19,
-     "end_line": 19
+     "path": "configs/detection.yaml",
+     "line": 60,
+     "end_line": 60,
+     "label": "fusion.components.external: false"
+    },
+    {
+     "path": "src/mule_sop/detection/fusion.py",
+     "line": 27,
+     "end_line": 27,
+     "label": "component slot"
     }
    ]
   },
@@ -300,7 +307,7 @@
    "id": "c5",
    "from": "mulehunter",
    "to": "fusion",
-   "label": "score (simulated)",
+   "label": "optional, not connected",
    "variant": "dashed"
   },
   {
@@ -360,7 +367,7 @@
    "title": "Inputs",
    "items": [
     "Core banking is a simulated ledger here; a hold API for core banking such as Kastle or iMAL is planned, not built",
-    "The external score slot is simulated and labelled as a MuleHunter stand-in"
+    "The external score slot is not connected: no score is supplied, so fusion and every result run without it"
    ]
   },
   {

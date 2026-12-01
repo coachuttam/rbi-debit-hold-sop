@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.0.3 (1 Dec 2026)
+
+External score slot shown honestly.
+
+### Fixed
+- **App:** the fused score was shown as a "simulated external score". The queue and Case detail now show it once, as the **detection score** (bank flow; police cases show their trace confidence on Case detail). The **external score** reads "— not connected" for every case: a slot for MuleHunter or similar, with no score supplied.
+- **Architecture diagram:** the edge from the external score slot to fusion is labelled "optional, not connected" (dashed; Archify has no dotted style). The diagram was re-rendered with Archify and the PNG re-exported.
+- **Docs:** README, REPORT and MODEL_CARD state that the slot exists, no score is supplied, and no result contains an external component (ADR-053).
+- **Test:** the external field never equals the fused score.
+- **Package version** set to 1.0.3.
+
 ## v1.0.2 (1 Dec 2026)
 
 Hosted-app fixes and live links.

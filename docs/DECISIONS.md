@@ -820,6 +820,15 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 **Why:** on the hosted app (plain widgets), `st.metric` and the canvas `st.dataframe` cut values with an ellipsis or clipped them at laptop widths. `st.table` wraps, but renders each cell as Markdown, and some tables show audit text that can include a customer's own words.
 **Decision:** `views.table` renders an HTML table with every cell escaped, on one line, so Markdown passes it through as one block and nothing in a cell can render as a link, image or tag (`tests/test_security.py`). Cells wrap at words; `<wbr>` lets ids break after `_` or `-` without changing the copied text. Cards are escaped HTML that wraps (as aml-pipeline's `kpi_card`). A headless sweep at 1024-1440 px checks every page and demo step for cut text and sideways scroll.
 
+## ADR-053: The external score slot is shown as not connected (v1.0.3, 1 Dec 2026)
+**Why:** the app showed the bank flow's own fused detection score under "External score (simulated — stands in for MuleHunter or similar)", and the architecture diagram drew a score flowing from the slot into fusion. Nothing is supplied to that slot (`fusion.components.external: false`), so the label overstated what the prototype has. Supersedes the labelling in ADR-047 and the queue column in the Step 11 fixes.
+**Decision:**
+- The fused score is shown once, as the **detection score** (bank flow; police cases start from a complaint and show their trace confidence instead).
+- The **external score** reads "— not connected" for every case, with "slot for MuleHunter or similar; no score supplied, so results contain none".
+- The diagram edge from the slot to fusion is labelled "optional, not connected" (dashed; Archify has no dotted style).
+- No result in `docs/CLAIMS.md` or `docs/REPORT.md` contains an external component.
+- **Test:** `test_external_field_is_never_the_fused_score`.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
