@@ -519,6 +519,20 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 
 **Order:** 1, then 2, then 3. The full suite (pytest exit 0) runs before each commit. Nothing is pushed until the owner reviews.
 
+**Results, item 1: merged holds** (1 Dec 2026, at f37c614 + 544b25a; seeds 42-46, mean ± sd; tracing 159 s / 380 MB, SOP runs 639 s / 1.07 GB):
+- **Tracing, merged view** (proportional / naive): 45.0 ± 7.3 / 44.8 ± 6.8 accounts get 2 or more complaints.
+  - Capture is 80.1% / 99.8%, the same as per-complaint, because each line counts only its own complaint's taint.
+  - Innocent accounts held: 1.0 / 27.4, counted once per account (per complaint: 1.2 / 28.6). Innocent ₹: ₹0.0L / ₹7.4L. Total held: ₹37.9L / ₹89.6L (per complaint, naive ₹91.5L).
+  - ₹ cut by the ledger cap: ₹0.0L for proportional, ₹1.9L for naive. Proportional's traced shares of one account already sum to no more than its balance, so merging costs nothing. Naive's full-amount holds overlap.
+- **90-day SOP, ADR-042 run → now** (normal staff):
+  - Holds and audit: deadlines missed 0 → 0; holds placed 318.6 → 318.6; audit chain verifies.
+  - Merged cases: 50.0 ± 6.4 cases have 2 or more complaint lines, and 6.4 ± 3.8 of them end with lines in different states (one complaint released, another continued). ₹0.8L a seed was proposed but cut by the ledger cap.
+  - End states: RELEASED 102.0 → 90.4; CONTINUED_BY_ORDER 107.0 → 115.6; INOPERATIVE_RULES 109.6 → 112.6. A multi-complaint case now stays held until every complaint's line is settled, and any line continued by order makes the case CONTINUED_BY_ORDER.
+  - Money: ₹ released ₹58.5L → ₹61.9L; ₹ continued ₹95.4L → ₹92.0L. Genuine ₹ held at day 90: ₹4.0L → ₹2.9L, within its sd (±₹3.3L / ±₹2.2L). Mule ₹ released: ₹19.6L → ₹22.0L. Genuine customers who explained are still released in a median 7.5 days.
+  - Stress run: 48.8 ± 7.0 deadlines missed, all escalated first (was 48.0).
+  - The random draws changed (one direction draw per police line), so seed-level differences are partly new draws, not only the rule change.
+- **Data limitation found:** the simulated ledger ignores holds, so money already held can still leave the account in the data. 5.4 ± 2.2 times a seed, a later complaint found the earlier lines already above the current balance. The engine then adds nothing. The engine's guarantee is checked per placement (ledger total ≤ balance whenever a line is placed), not continuously.
+
 ## Pending
 - Tracing: merge holds across complaints on one account (Step 10, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

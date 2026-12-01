@@ -16,6 +16,7 @@ Scores against the taint ground truth; writes `$OUTPUT_DIR/tracing/report.md` an
 from __future__ import annotations
 
 import json
+import sys
 import time
 from functools import partial
 from pathlib import Path
@@ -276,15 +277,56 @@ def report(runs: list[dict[str, Any]], p: TracingParams) -> str:
     return "\n".join(lines) + "\n"
 
 
+def revalidate(runs: list[dict[str, Any]], p: TracingParams, margin: float) -> list[str]:
+    """Pre-registered pass rule for the defaults on fresh seeds (ADR-046 item 2)."""
+    ev = load_yaml(CONFIG)["evaluation"]
+
+    def mean(scenario: str, method: str, key: str) -> float:
+        return float(_values(runs, scenario, method, key).mean())
+
+    lines, ok = [], True
+    for view in ("main", "merged"):
+        for key in ("innocent_accounts_held", "innocent_inr_held"):
+            d, n = mean(view, p.rule, key), mean(view, BASELINE, key)
+            ok &= d < n
+            lines.append(f"- {view}: {key} default {d:,.1f} vs naive {n:,.1f}: "
+                         f"{'pass' if d < n else 'FAIL'}")  # fmt: skip
+    cap, inn = mean("main", p.rule, "capture"), mean("main", p.rule, "innocent_accounts_held")
+    others = [("main", str(m)) for m in p.rules if m != p.rule]
+    others += [(f"floor {f:g}", str(p.rule)) for f in ev["floors"] if f != p.min_confidence]
+    for sc, m in others:
+        c, i = mean(sc, m, "capture"), mean(sc, m, "innocent_accounts_held")
+        beats = c > cap + margin and i <= inn
+        ok &= not beats
+        lines.append(f"- {sc} {m}: capture {c:.1%} vs {cap:.1%}, innocent accounts {i:.1f} vs "
+                     f"{inn:.1f}: {'BEATS the default' if beats else 'does not beat'}")  # fmt: skip
+    verdict = "re-validated" if ok else "NOT re-validated: reported to the owner, nothing changed"
+    return [f"**Pass rule (pre-registered): defaults {verdict}.**", "", *lines]
+
+
 def main() -> None:
-    """Every seed in `evaluation.seeds`; writes report.md and metrics.json."""
+    """Every seed in `evaluation.seeds`; writes report.md and metrics.json.
+
+    `--fresh`: the pre-registered re-validation on `revalidation.seeds`, written to
+    `outputs/tracing/fresh_seeds/` with the pass rule (ADR-046 item 2).
+    """
     settings = Settings()
     p = load_tracing_params()
-    seeds = load_yaml(CONFIG)["evaluation"]["seeds"]
+    cfg = load_yaml(CONFIG)
+    fresh = "--fresh" in sys.argv
+    seeds = cfg["revalidation"]["seeds"] if fresh else cfg["evaluation"]["seeds"]
     runs = [run_seed(settings, p, int(s)) for s in seeds]
-    folder = Path(settings.output_dir) / "tracing"
+    folder = Path(settings.output_dir) / "tracing" / ("fresh_seeds" if fresh else "")
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "report.md").write_text(report(runs, p))
+    text = report(runs, p)
+    if fresh:
+        text = text.replace(
+            "The default floor was picked on these same simulated seeds (ADR-038).",
+            "Fresh seeds: the defaults were picked on seeds 42-46, not these (ADR-046).",
+        )
+        rule = revalidate(runs, p, float(cfg["revalidation"]["capture_margin"]))
+        text += "\n## Re-validation on fresh seeds (ADR-046)\n\n" + "\n".join(rule) + "\n"
+    (folder / "report.md").write_text(text)
     metrics = {str(r["seed"]): r["results"] for r in runs}
     (folder / "metrics.json").write_text(json.dumps(metrics, indent=1))
     print((folder / "report.md").read_text())

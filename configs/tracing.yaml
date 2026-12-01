@@ -23,3 +23,7 @@ evaluation:                      # simulated track only: IBM has no police reque
   seeds: [42, 43, 44, 45, 46]
   floors: [0.5, 0.3, 0.2, 0.05]  # min_confidence values for the capture vs innocent-held trade-off (ADR-038)
   delays_days: [0, 3, 7]         # police request arrives this long after the victim credit (ADR-038)
+
+revalidation:                    # defaults re-checked on fresh seeds, pre-registered (ADR-046 item 2, plan fa6fbb6)
+  seeds: [100, 101, 102, 103, 104, 105, 106, 107, 108, 109]   # never used by tracing or the SOP simulation
+  capture_margin: 0.02           # another rule/floor beats the default if capture > default + 2 points with no more innocent accounts
