@@ -773,6 +773,40 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
   - The "Claims we can make" section was regenerated. Genuine customers who explain are now released in a median of at most 8.0 days at every level (was 8.2).
 - **Demo bundle:** rebuilt. The demo picks are unchanged (CASE000016, SIM-REQ000059 at day 7). Seed-42 genuine ₹ at day 90 went from ₹2.0L to ₹3.0L, and the bundle now includes 40 complaints for the MIS page.
 
+## ADR-050: Common random numbers in the 90-day simulation (1 Dec 2026)
+**Why:** in ADR-049 F, genuine ₹ held at day 90 moved from ₹2.9L to ₹6.8L, mostly because a rule change shifted event timing, and with it which random draws each case received. That makes rule and arm comparisons noisy.
+**Decision:** the customer's reply, the EDD result and each police direction (with their delays) are drawn from a generator keyed by (seed, case, purpose) (`keyed_rng`). A case's draws no longer depend on event timing or on the order other cases drew in.
+- **Reply draws:** all are taken up front (`draw_reply`). Turning the reminders on or off changes only what they act on, so both arms see the same draws.
+- **Not keyed:** staff timing, stress lateness and grievance draws stay on the seed's shared generator.
+- **Tests:** `tests/workflow/test_crn.py`.
+
+**Results** (ed0d9e6; 90-day simulation in 655 s, sensitivity 2,003 s; seeds 42-46). Old = ADR-049 F run (before CRN) → new:
+
+| Normal staff | Old | New |
+|---|---|---|
+| Genuine ₹ held at day 90 | ₹6.8L ± 4.3L | ₹5.3L ± 5.5L |
+| Median days to release (genuine, explained) | 7.8 | 7.6 |
+| Median hold, released cases (days) | 11.0 | 11.7 |
+| RELEASED / CONTINUED_BY_ORDER / INOPERATIVE_RULES | 86.6 / 117.0 / 115.0 | 85.8 / 123.4 / 109.4 |
+| ₹ released / ₹ continued | ₹55.5L / ₹98.4L | ₹57.4L / ₹94.0L |
+| Mule ₹ released | ₹19.4L ± 12.2L | ₹19.7L ± 2.2L |
+| Deadlines missed (normal / stress) | 0 / 50.0 | 0 / 47.2 (notice 31.6, decision 13.8, EDD 1.8) |
+| Escalations | 48.0 | 42.0 |
+
+- **Per-seed genuine ₹ at day 90:** old [3.0, 11.7, 1.8, 10.3, 7.1]L → new [5.3, 5.6, 0.8, 14.0, 0.6]L. CRN doesn't shrink the spread between seeds. That spread is real: it reflects which genuine accounts happen to draw a police "continue" order.
+- **Reminders, paired by seed (without → with):** [5.7→5.3, 11.0→5.6, 0.8→0.8, 14.6→14.0, 0.6→0.6]L.
+  - Mean effect −₹1.3L. The paired difference's sd is ₹2.3L, against ₹10.5L before CRN.
+  - Genuine customers with no or late reply fall from 16.6 to 11.0; median days to release go from 7.3 to 7.6.
+  - The comparison is now measurable rather than dominated by re-drawn randomness.
+- **Tracing:** unchanged, as expected (capture 80.1%; request delay 96 / 80 / 45%).
+- **Sensitivity flags (rule unchanged):**
+  - **Genuine reply rates:** genuine ₹ at day 90 (+53%).
+  - **Victims per mule:** innocent accounts held, innocent ₹ (rounding-level), genuine ₹ at day 90 (+65%), mule ₹ released (+165%).
+  - **Request delay:** innocent accounts held, innocent ₹, mule ₹ released (+63%).
+  - **Police continue-order rate:** nothing flagged.
+  - The claims were regenerated: genuine customers who explain are released in a median of at most 7.7 days at every level.
+- **Demo bundle:** rebuilt with the same picks (CASE000016, SIM-REQ000059). Seed-42 genuine ₹ at day 90 went from ₹3.0L to ₹5.3L.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
