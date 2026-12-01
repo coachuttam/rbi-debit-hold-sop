@@ -2,7 +2,7 @@
  "schema_version": 1,
  "diagram_type": "architecture",
  "meta": {
-  "title": "AMLOCK Mule SOP: architecture",
+  "title": "Mule SOP Module: architecture",
   "output": "docs/diagrams/architecture.html",
   "quality_profile": "showcase",
   "locale": "en",
@@ -54,7 +54,7 @@
    "id": "corebank",
    "type": "database",
    "label": "Core banking",
-   "sublabel": "Kastle/iMAL or other via API; ledger simulated",
+   "sublabel": "such as Kastle or iMAL, via API; simulated",
    "tag": "planned API",
    "sources": [
     {
@@ -359,7 +359,7 @@
    "dot": "cyan",
    "title": "Inputs",
    "items": [
-    "Core banking is a simulated ledger here; a Kastle/iMAL hold API is planned, not built",
+    "Core banking is a simulated ledger here; a hold API for core banking such as Kastle or iMAL is planned, not built",
     "The external score slot is simulated and labelled as a MuleHunter stand-in"
    ]
   },

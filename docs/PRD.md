@@ -1,15 +1,14 @@
-# PRD: AMLOCK Mule SOP Module
+# PRD: Mule SOP Module — RBI debit-hold workflow for AML platforms
 
-**Owner:** Uttam Kumar · **Status:** prototype complete; RBI rules verified against RBI/2026-27/311 · **Updated:** 1 Dec 2026
-**Live version:** https://claude.ai/artifact/Qwaac4LLU7zXQ5iDu2r9RV (this file mirrors it for the repo)
+**Owner:** Uttam Kumar · **Status:** complete (v1.0.0); RBI rules verified against RBI/2026-27/311 · **Updated:** 1 Dec 2026
 
 ## 1. Summary
 
-An add-on to Azentio AMLOCK that turns a mule alert into a debit hold the bank can defend to a regulator. It is built for the RBI's final directions on highly suspicious accounts and transactions (money mules, accounts used on the customer's own behalf, terrorist financing): the Reserve Bank of India (Commercial Banks - Know Your Customer) Second Amendment Directions, 2026 (RBI/2026-27/311, DoR.AML.REC.No.263; issued 27 Nov 2026, effective 1 Jul 2027). The same rules are issued for commercial, small finance (RBI/2026-27/312), local area, regional rural (RBI/2026-27/314), urban co-operative and payments banks. This prototype implements the mule case.
+An add-on module for AML platforms (such as AMLOCK) that turns a mule alert into a debit hold the bank can defend to a regulator. It is built for the RBI's final directions on highly suspicious accounts and transactions (money mules, accounts used on the customer's own behalf, terrorist financing): the Reserve Bank of India (Commercial Banks - Know Your Customer) Second Amendment Directions, 2026 (RBI/2026-27/311, DoR.AML.REC.No.263; issued 27 Nov 2026, effective 1 Jul 2027). The same rules are issued for commercial, small finance (RBI/2026-27/312), local area, regional rural (RBI/2026-27/314), urban co-operative and payments banks. This prototype implements the mule case.
 
 Banks must identify highly suspicious transactions and accounts using objective parameters, place holds only with a high degree of suspicion and higher-level approval, avoid mechanical account-level holds, and follow fixed deadlines (explanation within 7 days of the hold; referral to the Jurisdictional Police Authority if there's no response within 7 days of the notice; decision within 7 days of the explanation; on day 31 after the referral, release only with no direction and a satisfactory EDD, otherwise the hold continues under inoperative-account rules). Detection tools such as RBI's MuleHunter.AI score accounts; their public material doesn't describe running this response.
 
-**Pitch:** MuleHunter gives a score. This module turns the score into a lawful, explainable, auditable action without freezing innocent customers.
+**In one line:** a detection tool such as MuleHunter gives a score. This module turns the score into a lawful, explainable, auditable action without freezing innocent customers.
 
 ## 2. Problem
 
@@ -24,7 +23,7 @@ Banks must identify highly suspicious transactions and accounts using objective 
 1. Compliance with the RBI SOP by 1 Jul 2027, with every deadline tracked.
 2. Hold only the amount traced to fraud, with a reason for every rupee.
 3. An explanation for every flag; referral and STR drafts for analysts.
-4. Accept any detection source (MuleHunter, Clari5, AMLOCK rules, own models).
+4. Accept any detection source (MuleHunter, Clari5, AML platform rules, own models).
 5. Other countries by configuration only.
 
 **Non-goals:** replacing detection vendors; behavioural biometrics; NBFCs (no direction found); automatic holds without human approval.
@@ -78,31 +77,28 @@ Rules for all components: maker-checker approval; explanations on every flag; re
 | STR draft time | Under 1 minute |
 | Flags and holds with written reasons | 100% |
 
-## 8. Competition
+## 8. Related tools
 
-| Player | Gap this module fills |
+| Tool | How this module relates |
 | --- | --- |
 | MuleHunter.AI (RBIH) | Public material describes detection only; used here as an input |
-| Clari5 (Perfios) | Closest competitor; separate platform banks must connect to core banking |
+| Clari5 (Perfios) | Separate platform that banks connect to core banking; scores can be taken as inputs |
 | Cashfree Mule Sentinel | Account-opening gate only |
 | BioCatch, Feedzai, Group-IB, Bureau | Signals; taken as inputs |
-| AMLOCK Fraud (today) | No mule-specific features or SOP workflow found publicly |
 
 ## 9. Build plan (4 weeks, from 30 Nov 2026)
 
 1. Simulator; retrain existing GNN on mule labels; BAF onboarding model.
 2. Profile check (B); fund tracing + hold calculator (C).
 3. SOP workflow engine (D); referral/STR templates on existing LLM (G).
-4. Dashboard; evaluation against baselines; demo story.
+4. Dashboard; evaluation against baselines; demo walkthrough.
 
-CEO meeting follows the working demo.
-
-**Status (1 Dec 2026):** built end to end on synthetic data (ADR-001 to ADR-050):
+**Status (1 Dec 2026): complete, released as v1.0.0.** Built end to end on synthetic data (ADR-001 to ADR-050):
 - **Done:** detection (A, B), tracing and hold calculator (C), SOP engine with the verified 68(x) clocks (D), notices (E), audit store and 50(1A) export (F), referral packages and STR drafts (G), grievances with the 68(9) MIS (H), and the offline demo app.
 - **Changed:** the GNN was tested and stays off (ADR-044/045); the BAF onboarding model waits for data.
 - **Results:** `docs/REPORT.md`. Claims: `docs/CLAIMS.md`.
 
-**Roadmap (deferred, not in the demo):**
+**Roadmap (deferred, not built):**
 - **Legacy-hold review** (footnote 1 of the directions): banks may review holds placed before the SOP and align them. Planned as a bulk review screen over existing holds (REGULATORY.md R14).
 - **8b, GNN fine-tune on the simulated mule graph** (ADR-045). Deferred for two reasons. The GNN added no measurable recall over fusion on the IBM track (fresh-seed confirmatory test, ADR-044). And on the simulated track a probe using only the simulator's planted timing scores AUC 0.97 (ADR-034), so graph results there would be hard to trust. The GNN stays off in production fusion.
 
@@ -113,4 +109,4 @@ CEO meeting follows the working demo.
 - **GNN notebook:** its Colab downloads aren't pinned (micromamba "latest", repo at HEAD, unhashed wheels); see `notebooks/README.md`.
 - **Simulated ledger:** it ignores holds, so held money can still leave in the data. In production, core banking enforces the hold (DESIGN §3).
 
-See the live PRD. Key items: build from the official RBI text, not summaries; avoid wrong holds; many Indian banks use other core systems (API integration); synthetic data realism; ask Azentio about Kastle/iMAL hold APIs and any existing CFCFRMS integration.
+Key items: build from the official RBI text, not summaries; avoid wrong holds; many Indian banks use other core systems (API integration); synthetic data realism; confirm the hold API of the core banking system (such as Kastle or iMAL) and any existing CFCFRMS integration.

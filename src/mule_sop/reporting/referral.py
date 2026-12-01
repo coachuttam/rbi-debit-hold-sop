@@ -20,7 +20,7 @@ from mule_sop.workflow.engine import HoldLine, SopCase
 
 SCHEMA = "mule-sop-referral/0.1"
 SCHEMA_NOTE = (
-    "Internal schema of the AMLOCK mule SOP prototype; not an official NCRP-CFCFRMS or "
+    "Internal schema of the Mule SOP Module prototype; not an official NCRP-CFCFRMS or "
     "FIU-IND format. Synthetic data only."
 )
 MAX_TXNS = 20

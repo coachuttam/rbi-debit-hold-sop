@@ -70,9 +70,9 @@ src/mule_sop/
 | LLM drafts | Ollama, local |
 | Demo | Streamlit, local (or Hugging Face Spaces with precomputed outputs only) |
 
-## Target production integration (for the pitch, not built)
+## Target production integration (not built)
 
-- Runs inside AMLOCK; reads core banking via its APIs; places holds via Kastle/iMAL hold API or another core's API.
+- Runs inside an AML platform (such as AMLOCK); reads core banking via its APIs; places holds via the core banking system's hold API (core banking such as Kastle or iMAL, or another core).
 - CFCFRMS integration for incoming requests and outgoing referrals.
-- STR filing through AMLOCK's regulatory reporting.
+- STR filing through the AML platform's regulatory reporting.
 - All on-prem; no customer data to third-party services.

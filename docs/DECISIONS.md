@@ -376,7 +376,7 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 
 ## ADR-043: Referral package and STR narrative draft (G) (30 Nov 2026)
 **Decision:**
-- **Referral package** (`reporting/referral.py`, no LLM): our own schema, `mule-sop-referral/0.1`, labelled "internal schema of the AMLOCK mule SOP prototype; not an official NCRP-CFCFRMS or FIU-IND format". It holds case facts, reasons, complaints with trace paths or detection alerts, path transactions, the hold ledger, the audit timeline, deadlines, the customer explanation and EDD, as JSON plus Markdown.
+- **Referral package** (`reporting/referral.py`, no LLM): our own schema, `mule-sop-referral/0.1`, labelled "internal schema of the Mule SOP Module prototype; not an official NCRP-CFCFRMS or FIU-IND format". It holds case facts, reasons, complaints with trace paths or detection alerts, path transactions, the hold ledger, the audit timeline, deadlines, the customer explanation and EDD, as JSON plus Markdown.
 - **STR draft** (`reporting/str_draft.py`):
   - **Facts:** numbered (F01…) and built from the package.
   - **Untrusted text:** the customer's text is the only free text. It sits in an `<untrusted_customer_text>` block, escaped so it can't close the tag or forge `[Fxx]`.
