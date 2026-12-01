@@ -14,7 +14,7 @@ Risk: a compromised or changed upstream would run in the Colab session, which ha
 
 Before relying on a rerun:
 1. Pin micromamba to a release URL and check its SHA-256.
-2. Clone `aml-gnn-transfer` at the commit recorded in ADR-044 (`git checkout <sha>`).
+2. Clone `aml-gnn-transfer` at a fixed commit (`git checkout <sha>`). No commit was recorded for the ADR-044 run, so record the one you use.
 3. Install wheels with `--require-hashes` from a hashed requirements file.
 
 Run the notebook only on Colab, in a session with nothing mounted except the folders it needs.
