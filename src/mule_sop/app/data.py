@@ -16,7 +16,11 @@ from pathlib import Path
 from typing import Any
 
 BANNER = "Prototype · synthetic data only · dates from the synthetic dataset"
-EXTERNAL_SCORE = "External score (simulated — stands in for MuleHunter or similar)"
+# The external-score slot (fusion.components.external) is not connected: no score is supplied,
+# so the app never shows any number there (the fused score is the "detection score").
+EXTERNAL_SCORE = "External score"
+NOT_CONNECTED = "— not connected"
+EXTERNAL_SLOT = "slot for MuleHunter or similar; no score supplied, so results contain none"
 DEMO_PHONE = "+91 00000 00000 (demo number)"  # replaces the bank config's phone placeholder
 MASKED = re.compile(r"\bSIM-(?!VIC|SHOP|REQ|TXN)[A-Z]+\d+\b")  # shown as ACC-nnnn
 CITATION = re.compile(r"\[(F\d+)\]")

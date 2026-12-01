@@ -380,22 +380,22 @@ def queue_page_only() -> None:
     views.queue_page()
 
 
-def test_queue_hides_a_constant_intake_score_and_shows_ticks(
+def test_queue_shows_detection_score_and_an_unconnected_external_slot(
     out: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from streamlit.testing.v1 import AppTest
 
     from mule_sop.app import views
-    from mule_sop.app.data import EXTERNAL_SCORE
+    from mule_sop.app.data import EXTERNAL_SLOT, NOT_CONNECTED
 
     monkeypatch.setenv("OUTPUT_DIR", str(out))
     views.bundle.clear()
     at = AppTest.from_function(queue_page_only, default_timeout=30).run()
     frame = shown_table(at)
-    assert "intake score" not in frame.columns  # one case: the score is constant
-    ext = "external score (simulated)"
-    assert ext in frame.columns and frame[ext].iloc[0] == ""  # police flow: no external score
-    assert any(EXTERNAL_SCORE in c.value for c in at.caption)  # full label stays on screen
+    assert "intake score" not in frame.columns
+    assert frame["detection score"].iloc[0] == "—"  # police flow: no detection score
+    assert frame["external score"].iloc[0] == NOT_CONNECTED
+    assert any(EXTERNAL_SLOT in c.value for c in at.caption)  # what the slot is, on screen
     assert frame["likely innocent"].iloc[0] in ("✓", "—")
 
 
@@ -558,3 +558,33 @@ def test_users_never_see_the_widget_link_notice(out: Path, monkeypatch: pytest.M
     shown = [e.value for e in (*at.caption, *at.markdown, *at.info, *at.warning)]
     assert not any("not linked" in str(v) for v in shown)
     assert any("sop-card" in str(v) for v in shown)  # wrapping cards, not st.metric
+
+
+def test_external_field_is_never_the_fused_score(
+    out: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The slot is not connected: no case, bank or police, shows a number there (the fused
+    score is the detection score)."""
+    from streamlit.testing.v1 import AppTest
+
+    from mule_sop.app import views
+    from mule_sop.app.data import NOT_CONNECTED
+
+    bank = json.loads(json.dumps(CASE)) | {"case_id": "CASE000002", "flow": "bank", "score": 0.93}
+    cases = json.loads((out / "app" / "cases.json").read_text()) + [bank]
+    (out / "app" / "cases.json").write_text(json.dumps(cases))
+    monkeypatch.setenv("OUTPUT_DIR", str(out))
+    views.bundle.clear()
+    for c in (CASE, bank):
+        assert views.external_score(c) == NOT_CONNECTED != views.detection_score(c)
+    frame = shown_table(AppTest.from_function(queue_page_only, default_timeout=30).run())
+    assert set(frame["external score"]) == {NOT_CONNECTED}
+    assert "0.93" in set(frame["detection score"])  # the fused score shows as detection score
+    assert not (frame["external score"] == frame["detection score"]).any()
+    at = AppTest.from_function(run_page, args=("detail_page",), default_timeout=30)
+    at.session_state["case_id"] = "CASE000002"
+    at.run()
+    shown = " ".join(m.value for m in at.markdown)
+    assert "0.93" in shown  # the bank case is on screen: its detection score is shown
+    external = shown.split("External score", 1)[1].split("</div></div>", 1)[0]
+    assert NOT_CONNECTED in external and "0.93" not in external

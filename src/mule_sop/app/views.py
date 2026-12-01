@@ -16,7 +16,9 @@ from mule_sop.app.data import (
     BANNER,
     DEMO_PHONE,
     EXTERNAL_SCORE,
+    EXTERNAL_SLOT,
     LIVE_LLM_WARNING,
+    NOT_CONNECTED,
     Bundle,
     BundleMissing,
     Display,
@@ -225,8 +227,15 @@ def pick_case(b: Bundle, label: str = "Case") -> dict[str, Any]:
     return b.case(chosen)
 
 
-def external_score(case: dict[str, Any]) -> str:
+def detection_score(case: dict[str, Any]) -> str:
+    """The fused detection model's score: bank-flow cases only (police cases start from a
+    complaint and carry a trace confidence instead)."""
     return f"{case['score']:.2f}" if case["flow"] == "bank" and case["score"] is not None else "—"
+
+
+def external_score(case: dict[str, Any]) -> str:
+    """Always 'not connected': the slot exists, but no external score is supplied."""
+    return NOT_CONNECTED
 
 
 def next_deadline(case: dict[str, Any], now: datetime) -> str:
@@ -329,8 +338,8 @@ def queue_page() -> None:
         )
         rows.append({
             "case": c["case_id"], "flow": c["flow"], "state": c["state"],
-            "intake score": round(c["score"] or 0.0, 2),
-            "external score (simulated)": f"{c['score']:.2f}" if c["flow"] == "bank" else "",
+            "detection score": detection_score(c),
+            "external score": external_score(c),
             "top reason": (src.get("reasons") or ["—"])[0],
             "age (days)": c["account_age_days"],
             "suggested hold": inr(sum(s.get("amount", 0.0) for s in c["sources"])),
@@ -342,13 +351,10 @@ def queue_page() -> None:
         return
     frame = pd.DataFrame(rows)
     notes = [f"{len(rows)} cases, bank flow first · clocks as of {now:%d %b %Y} (sidebar)."]
-    if frame["intake score"].nunique() <= 1:
-        frame = frame.drop(columns="intake score")
-    else:
-        notes.append("Intake score = trace confidence (police) or detection score (bank).")
-    notes.append(f"External score = {EXTERNAL_SCORE}; bank flow only (police cases start "
-                 "from a complaint). Top reason: the first one; all reasons on Case "
-                 "detail.")  # fmt: skip
+    notes.append("Detection score = the fused detection model's score (bank flow); police "
+                 "cases start from a complaint and have none (their trace confidence is on "
+                 f"Case detail). External score: {NOT_CONNECTED}, {EXTERNAL_SLOT}. Top "
+                 "reason: the first one; all reasons on Case detail.")  # fmt: skip
     st.caption(" ".join(notes))
     table(frame)
 
@@ -360,9 +366,13 @@ def detail_page() -> None:
     st.markdown(" ".join([pill(c["flow"], OK), pill(c["state"], REVIEW)]), unsafe_allow_html=True)
     cols = st.columns(4)
     with cols[0]:
-        card("Intake score", f"{(c['score'] or 0):.2f}", "trace confidence or detection score")
+        if c["flow"] == "bank":
+            card("Detection score", detection_score(c), "fused detection model")
+        else:
+            card("Detection score", "—",
+                 f"police complaint; trace confidence {(c['score'] or 0):.2f}")  # fmt: skip
     with cols[1]:
-        card(EXTERNAL_SCORE, external_score(c), "bank flow only; simulated")
+        card(EXTERNAL_SCORE, external_score(c), EXTERNAL_SLOT)
     with cols[2]:
         card("Account age", f"{c['account_age_days']} days", c["account_id"])
     with cols[3]:
