@@ -459,9 +459,20 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Attribution (context, not a claim):** fused *without* GNN has the same pooled recall as (a) (0.223 vs 0.223). So (a)'s gain over behaviour comes from fusion, not from the GNN, and w = 0.25 adds nothing measurable on top of fusion. (b) contains only behaviour and GNN, so its gain over behaviour is attributable to adding the GNN. (b) was not compared with fused without GNN (0.245 vs 0.223), so no claim is made there.
 - **Precision (context only):** normal accounts overlap across seeds, so precision is correlated across seeds and is not independent evidence. At 0.5%: behaviour 0.042, (a) 0.070, (b) 0.070, context 0.071.
 
+**Confirmatory test: fused vs fused + rank-averaged GNN, plan, pre-registered 1 Dec 2026, written before any code or run** (owner-approved):
+- **Why:** the powered results showed (a)'s gain came from fusion, and (b) (behaviour + GNN rank average) suggested the GNN adds recall. This rule was picked after seeing seeds 44-66, so those seeds are now "seen" and the test runs on fresh seeds only.
+- **Seeds:** held-out seeds 67-89 (23 seeds), never run before for any purpose. Seeds 42-66 are not used.
+- **Rows:** as before: IBM-track test rows on 09-10 and 09-11, mules subsampled to 0.2% of active rows (`subsample_mules`). The fused model is fitted per seed on train dates exactly as in the main pipeline (no GNN in it).
+- **Baseline:** fused without GNN (`fused_score`, the current production fusion).
+- **Treatment (c), exact rule, no tuning:** score = (pct(fused) + pct(GNN max)) / 2, where pct is the percentile rank within the score date (`rank(pct=True)`, ties averaged) over that seed's test rows. Equal weights, fixed in advance. A missing GNN score gets percentile 0.5 (coverage was 100% on these dates).
+- **Metrics:** recall and precision at 0.1%, 0.5% and 1% per seed, mean ± sd over the 23 seeds, plus pooled recall over all (seed, mule) units.
+- **Claim rule (one comparison):** 95% percentile bootstrap interval for the pooled recall gain at 0.5%, (c) − baseline. Mule accounts are resampled with replacement (10,000 draws, bootstrap seed 0), clustered by account id, so a mule in several seeds is drawn with all its units. Gain only if the interval is entirely above 0; loss if entirely below 0; otherwise no claim.
+- **Context only (no claim):** behaviour alone; precision (normal accounts overlap across seeds, so the false-positive side is correlated); the share of this run's mule accounts already seen in seeds 44-66.
+- **Production:** `fusion.components.gnn` stays off until this test decides. If (c) shows a gain, switching it on in the IBM track is a separate owner decision.
+
 ## Pending
 - Tracing: merge holds across complaints on one account; the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
 - Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
-- GNN in fusion: IBM track first, held-out test period with as-of graphs (ADR-044); simulated graph later (ADR-023).
+- GNN in fusion: IBM track first, held-out test period with as-of graphs (ADR-044); off in production until the confirmatory test (seeds 67-89) decides; simulated graph later (ADR-023).
 - BAF onboarding sampling in the simulator (`baf.enabled`, off until BAF data is available).
