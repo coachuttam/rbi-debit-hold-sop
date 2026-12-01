@@ -706,6 +706,16 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **R10:** the release day shown in the day-20/25 alert and the demo narration is `timers.police_window_days + 1`.
 - **Tests:** `tests/workflow/test_policy_driven.py` edits a copy of the YAML (decision days 5, police window 20) and checks that the letter text, the release timing and the alert text all follow it.
 
+**C. Engine, two R10-day fixes:**
+- **Mixed holds:** when the R10 release (or a bank release) frees the remaining lines but a police order already continued another complaint's line, the case now ends CONTINUED_BY_ORDER, the same rule as `authority_direction`. Before, it ended RELEASED.
+- **EDD unfinished on the R10 day:** before, the deadline was logged as missed but the hold never ended. Now `timers.on_edd_unfinished` in the policy decides:
+  - `decision_required` (default): raise the escalation alert `escalation:edd_unfinished` and move to the new held state DECISION_REQUIRED. The EDD result, when it arrives, applies the R10 outcome at once.
+  - `release`.
+  - `inoperative_account_rules`.
+  The text doesn't settle this case, so REGULATORY.md R10 marks it VERIFY.
+- **Tests:** in `tests/workflow/test_engine.py`. The old test asserting "stays EDD_IN_PROGRESS" was rewritten to the approved behaviour.
+- **Not rerun:** the 90-day simulation outputs (ADR-046) predate this change.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

@@ -296,7 +296,7 @@ class Simulation:
                     self.at(when, partial(self.act, case.case_id, name))
 
     def act(self, case_id: str, alert: str) -> None:
-        if self.engine.case(case_id).state == State.EDD_IN_PROGRESS:
+        if self.engine.case(case_id).state in (State.EDD_IN_PROGRESS, State.DECISION_REQUIRED):
             action = "chased police for a direction; STR considered"
             self.engine.act_on_alert(case_id, alert, action, "officer-2")
 
@@ -346,7 +346,7 @@ class Simulation:
         self.engine.authority_direction(case_id, kind, "police:PS-SIM", "legal-1", source_id)
 
     def edd(self, case_id: str, ok: bool) -> None:
-        if self.engine.case(case_id).state == State.EDD_IN_PROGRESS:
+        if self.engine.case(case_id).state in (State.EDD_IN_PROGRESS, State.DECISION_REQUIRED):
             self.engine.record_edd(case_id, ok, "edd-team")
 
     def grieve(self, case_id: str) -> None:

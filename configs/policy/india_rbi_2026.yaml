@@ -32,6 +32,7 @@ timers:                                # R5, R6, R10 (calendar days)
   police_window_days: 30               # release on day 31 if no direction and EDD satisfactory
   on_no_reply: refer_to_police         # R7
   on_release_blocked: inoperative_account_rules   # R10
+  on_edd_unfinished: decision_required  # R10 day, EDD unfinished: escalate, human decides. VERIFY (REGULATORY.md)
 
 referral:                              # R8
   channel: ncrp_cfcfrms

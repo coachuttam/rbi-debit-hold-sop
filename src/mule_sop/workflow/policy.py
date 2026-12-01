@@ -40,6 +40,10 @@ class Timers(BaseModel):
     police_window_days: int = Field(gt=0)  # R10
     on_no_reply: str  # R7
     on_release_blocked: str  # R10
+    # R10 day with EDD unfinished: not settled by the text (VERIFY); default escalates (ADR-048)
+    on_edd_unfinished: Literal["decision_required", "release", "inoperative_account_rules"] = (
+        "decision_required"
+    )
 
 
 class Records(BaseModel):

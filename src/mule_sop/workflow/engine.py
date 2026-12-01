@@ -45,6 +45,7 @@ class State(StrEnum):
     UNDER_DECISION = "UNDER_DECISION"
     REFERRED = "REFERRED"
     EDD_IN_PROGRESS = "EDD_IN_PROGRESS"
+    DECISION_REQUIRED = "DECISION_REQUIRED"  # R10 day with EDD unfinished (ADR-048, VERIFY)
     RELEASED = "RELEASED"
     CONTINUED_BY_ORDER = "CONTINUED_BY_ORDER"
     INOPERATIVE_RULES = "INOPERATIVE_RULES"
@@ -64,11 +65,12 @@ ALLOWED: dict[State, set[State]] = {
     State.AWAITING_EXPLANATION: {State.UNDER_DECISION, State.REFERRED},
     State.UNDER_DECISION: {State.RELEASED, State.REFERRED},
     State.REFERRED: {State.EDD_IN_PROGRESS},
-    State.EDD_IN_PROGRESS: {State.RELEASED, State.INOPERATIVE_RULES},
+    State.EDD_IN_PROGRESS: {State.RELEASED, State.INOPERATIVE_RULES, State.DECISION_REQUIRED},
+    State.DECISION_REQUIRED: {State.RELEASED, State.INOPERATIVE_RULES},
 }
 HELD = {
     State.HOLD_PLACED, State.NOTIFIED, State.AWAITING_EXPLANATION, State.UNDER_DECISION,
-    State.REFERRED, State.EDD_IN_PROGRESS,
+    State.REFERRED, State.EDD_IN_PROGRESS, State.DECISION_REQUIRED,
 }  # fmt: skip
 
 
@@ -345,17 +347,57 @@ class SopEngine:
         self._move(case, State.EDD_IN_PROGRESS, "system", {"why": "EDD after referral (R9)"})
 
     def record_edd(self, case_id: str, satisfactory: bool, actor: str) -> None:
-        """EDD outcome (R9); used on day 31 (R10)."""
+        """EDD outcome (R9); used on the R10 day. A case waiting in DECISION_REQUIRED gets
+        its R10 outcome as soon as the EDD result arrives."""
         case = self.cases[case_id]
         case.edd_satisfactory = satisfactory
         self._log(case, actor, "EDD_RESULT", {"satisfactory": satisfactory})
+        if case.state == State.DECISION_REQUIRED:
+            self._r10(case)
 
     def _release_all(self, case: SopCase, actor: str, why: str) -> None:
+        """Release every active line. If a police order already continued another
+        complaint's line, the case ends CONTINUED_BY_ORDER (same rule as
+        `authority_direction`), not RELEASED."""
         now = self.clock.now()
         for line in case.lines:
             if line.status == "active":
                 line.status, line.closed_at = "released", now
-        self._move(case, State.RELEASED, actor, {"why": why})
+        if any(line.status == "continued" for line in case.lines):
+            case.close_reason = f"{why}; another complaint's hold continued by order"
+            self._set(case, State.CONTINUED_BY_ORDER, actor, {"why": case.close_reason})
+        else:
+            self._move(case, State.RELEASED, actor, {"why": why})
+
+    def _edd_unfinished(self, case: SopCase) -> None:
+        """R10 day reached with EDD unfinished: `timers.on_edd_unfinished` in the policy.
+        decision_required (default): escalate and wait for a human decision; release; or
+        inoperative_account_rules. The text does not settle this case (REGULATORY.md, VERIFY)."""
+        rule = self.policy.timers.on_edd_unfinished
+        if rule == "release":
+            self._release_all(case, "system:timer", "R10 day, EDD unfinished: policy releases")
+        elif rule == "inoperative_account_rules":
+            self._inoperative(case, "R10 day, EDD unfinished: policy continues (inoperative)")
+        else:
+            self._alert(case, "escalation:edd_unfinished",
+                        "police window ended with EDD unfinished: decision required")  # fmt: skip
+            self._move(case, State.DECISION_REQUIRED, "system:timer",
+                       {"why": "EDD unfinished on the R10 day"})  # fmt: skip
+
+    def _inoperative(self, case: SopCase, why: str) -> None:
+        """R10 otherwise: active lines continue under inoperative-account rules."""
+        now = self.clock.now()
+        for line in case.lines:
+            if line.status == "active":
+                line.status, line.closed_at = "continued", now
+        self._move(case, State.INOPERATIVE_RULES, "system:timer", {"why": why})
+
+    def _r10(self, case: SopCase) -> None:
+        """The R10 outcome once the police window has ended with no direction."""
+        if case.edd_satisfactory is True:  # R10: no direction, EDD ok -> release
+            self._release_all(case, "system:timer", "R10: no direction, EDD ok")
+        elif case.edd_satisfactory is False:  # R10: otherwise inoperative rules
+            self._inoperative(case, "EDD not satisfactory (R10)")
 
     def release_source(self, case_id: str, source_id: str, actor: str) -> None:
         """Release one complaint's line; the case is released when none remain."""
@@ -491,17 +533,8 @@ class SopEngine:
             if case.state == State.UNDER_DECISION and now > d.get("decision", now):
                 self._miss(case, "decision")  # R6
             if case.state == State.EDD_IN_PROGRESS and now > d.get("police_window", now):
-                if case.edd_satisfactory is True:  # R10: day 31, no direction, EDD ok
-                    self._release_all(case, "system:timer", "day 31, no direction, EDD ok (R10)")
-                elif case.edd_satisfactory is False:  # R10: otherwise inoperative rules
-                    for line in case.lines:
-                        if line.status == "active":
-                            line.status, line.closed_at = "continued", now
-                    self._move(
-                        case,
-                        State.INOPERATIVE_RULES,
-                        "system:timer",
-                        {"why": "EDD not satisfactory (R10)"},
-                    )
-                else:
-                    self._miss(case, "edd")  # EDD unfinished on day 31
+                if case.edd_satisfactory is not None:
+                    self._r10(case)
+                else:  # EDD unfinished on the R10 day: policy decides (ADR-048, VERIFY)
+                    self._miss(case, "edd")
+                    self._edd_unfinished(case)

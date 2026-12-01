@@ -108,11 +108,50 @@ def test_direction_on_day_30_continues_and_edd_failure_goes_inoperative() -> Non
     assert e2.case(cid2).state == State.INOPERATIVE_RULES  # R10
 
 
-def test_unfinished_edd_on_day_31_is_a_missed_deadline() -> None:
+def test_unfinished_edd_on_day_31_escalates_to_decision_required() -> None:
+    # ADR-048: was "stays EDD_IN_PROGRESS forever"; now escalated for a human decision
     e = engine()
     cid = referred(e)
     go(e, 8 + 31, hour=0)
-    assert e.case(cid).state == State.EDD_IN_PROGRESS and "edd" in e.case(cid).missed
+    case = e.case(cid)
+    assert case.state == State.DECISION_REQUIRED and "edd" in case.missed
+    assert "escalation:edd_unfinished" in [a for a, _ in case.alerts]
+    assert case.active_total() == 5_000.0  # still held until someone decides
+    e.record_edd(cid, True, "edd-team")  # the late EDD result settles R10 at once
+    assert case.state == State.RELEASED
+
+
+def test_late_unsatisfactory_edd_goes_inoperative() -> None:
+    e = engine()
+    cid = referred(e)
+    go(e, 8 + 31, hour=0)
+    e.record_edd(cid, False, "edd-team")
+    assert e.case(cid).state == State.INOPERATIVE_RULES
+
+
+@pytest.mark.parametrize(("rule", "state"), [("release", State.RELEASED),
+                                             ("inoperative_account_rules",
+                                              State.INOPERATIVE_RULES)])  # fmt: skip
+def test_unfinished_edd_rule_is_configurable_in_the_policy(rule: str, state: State) -> None:
+    timers = POLICY.timers.model_copy(update={"on_edd_unfinished": rule})
+    e = engine(POLICY.model_copy(update={"timers": timers}))
+    cid = referred(e)
+    go(e, 8 + 31, hour=0)
+    assert e.case(cid).state == state
+
+
+def test_day_31_release_with_another_line_continued_ends_continued_by_order() -> None:
+    e = engine(balances={"ACC": 10_000.0})
+    cid = referred(e)  # C1: 5,000
+    e.propose(cid, "analyst-1", 2_000.0, "C2", ["traced"])
+    e.approve(cid, "C2", "officer-2", "senior_officer")
+    go(e, 12)
+    e.authority_direction(cid, "continue", "police:PS-A", "legal-1", source_id="C1")
+    e.record_edd(cid, True, "edd-team")
+    go(e, 8 + 31, hour=0)  # R10: C2 released, but C1 was continued by order
+    case = e.case(cid)
+    assert {x.source_id: x.status for x in case.lines} == {"C1": "continued", "C2": "released"}
+    assert case.state == State.CONTINUED_BY_ORDER
 
 
 # -- notice deadline (R4) -----------------------------------------------------------------
