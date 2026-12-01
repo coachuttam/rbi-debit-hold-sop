@@ -129,7 +129,13 @@ def flow_figure(
     legend = [("victim payment", RED, "lines"), ("money to a held account", ORANGE, "lines"),
               ("held account", ORANGE, "markers"), ("innocent account held", YELLOW, "markers"),
               ("not held", GREY, "markers")]  # fmt: skip
-    for name, colour, mode in legend:
+    node_colours = {s[0] for s in styles}
+    edge_colours = {RED if a == victim else (ORANGE if b in held else GREY) for a, b, _ in edges}
+    present = {"victim payment": True, "money to a held account": ORANGE in edge_colours,
+               "held account": ORANGE in node_colours,
+               "innocent account held": YELLOW in node_colours,
+               "not held": GREY in node_colours}  # fmt: skip
+    for name, colour, mode in [x for x in legend if present[x[0]]]:  # only what is drawn
         fig.add_trace(go.Scatter(x=[None], y=[None], mode=mode, name=name,
                                  line={"color": colour, "width": 3},
                                  marker={"size": 11, "color": colour}))  # fmt: skip

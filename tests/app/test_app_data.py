@@ -48,7 +48,8 @@ CASE = {
                "closed_at": None}],
     "alerts": [{"name": "release_risk:day20", "at": "2022-09-30T00:00:00"}], "acted": {},
     "reminders": [{"day": 4, "at": "2022-09-06T09:00:00"}],
-    "history": [{"at": T, "from": "FLAGGED", "to": "PROPOSED"}],
+    "history": [{"at": T, "from": "FLAGGED", "to": "PROPOSED"},
+                {"at": "2022-10-30T01:02:03.456789", "from": "PROPOSED", "to": "HOLD_PLACED"}],
     "sources": [{"kind": "police", "request_id": "REQ1", "amount": 20_000.0, "confidence": 0.85,
                  "trace_path": ["M1"], "reasons": ["₹20,000 traced from complaint REQ1."]}],
 }  # fmt: skip
@@ -116,8 +117,10 @@ def test_source_guard_allows_only_report_files_under_outputs(out: Path) -> None:
 def test_evidence_is_verbatim_or_says_what_is_missing(out: Path) -> None:
     blocks = evidence(out)
     assert len(blocks) == len(EVIDENCE)
-    claims = next(b for b in blocks if b["title"] == "Claims we can make")
+    claims = blocks[0]  # the claims come first, in their own group
+    assert claims["group"] == "Claims we can make" and claims["title"].startswith("Claims")
     assert "Capture 80%" in claims["body"] and claims["missing"] is None
+    assert all("seeds" in b["title"] for b in blocks)  # every heading names its seed set
     gnn = next(b for b in blocks if b["file"] == "detection/gnn_confirm.md")
     assert gnn["body"] is None and "not found" in gnn["missing"]
 
@@ -236,7 +239,7 @@ def test_graph_labels_and_colours() -> None:
                             "ts": T} for i in range(9)]  # fmt: skip
     for which in ("ours", "naive"):
         fig = flow_figure(big, which, Display())
-        nodes = fig.data[-6]
+        nodes = next(x for x in fig.data if x.mode == "markers+text")
         colour = dict(zip(nodes.hovertext, nodes.marker.color, strict=True))
         labels = [x for x in nodes.text if x]
         innocent = [k for k, c in colour.items() if c == YELLOW]
@@ -301,3 +304,106 @@ def test_tables_show_neutral_ids_for_string_dtype_columns(
     views.bundle.clear()
     at = AppTest.from_function(table_page, default_timeout=30).run()
     assert at.dataframe[0].value.iloc[0, 0] == "ACC-0001 -> SIM-SHOP000002"
+
+
+def test_deadline_status_met_missed_due_and_lapsed() -> None:
+    from mule_sop.app.data import deadline_status
+
+    c = json.loads(json.dumps(CASE))
+    c["times"] |= {"explanation": "2022-09-05T10:00:00"}
+    due = "2022-09-12T23:59:59"
+    assert deadline_status(c, "decision", due, "2022-09-08") == "due in 4 d 23 h"
+    assert deadline_status(c, "decision", due, "2022-09-11") == (
+        "met (decided: continue and refer 10 Sep 2022)"  # referral after the explanation
+    )
+    assert deadline_status(c, "notice", "2022-09-02T14:00:00", "2022-09-03") == (
+        "met (notice sent 02 Sep 2022)"
+    )
+    c["missed"] = ["decision"]
+    assert deadline_status(c, "decision", due, "2022-09-20") == "missed"
+    c2 = json.loads(json.dumps(CASE))
+    assert deadline_status(c2, "explanation", "2022-09-09T23:59:59", "2022-09-10").startswith(
+        "lapsed: no explanation"
+    )
+
+
+def test_pretty_formats_names_levels_and_rupees_but_keeps_numbers() -> None:
+    from mule_sop.app.data import pretty, seed_set
+
+    raw = ('| | {"genuine": 0.55, "partial": 0.25, "none": 0.2} | [2, 24] (base) |\n'
+           "- main: innocent_inr_held default 1.7 vs naive 1,092,150.8: pass\n"
+           "| naive_baseline | c_fused_rank_gnn | seeds [42, 43, 44, 45, 46] |")  # fmt: skip
+    out = pretty(raw, "h")
+    assert "genuine 55% · partial 25% · none 20%" in out and "2–24 h (base)" in out
+    assert "per complaint: innocent ₹ held default ₹2 vs naive ₹10.9L: pass" in out
+    assert "Naive tracing" in out and "Fused + GNN rank average" in out and "seeds 42–46" in out
+    assert seed_set("One at a time, seeds [42, 43, 44]") == "seeds 42–44"
+    assert seed_set("Fresh seeds 67-89 (23 seeds)") == "seeds 67–89"
+    assert seed_set("no seeds here") == "seeds not stated"
+
+
+def test_referral_state_line_reads_drafted_at_referral() -> None:
+    from mule_sop.app.data import drafted_label
+
+    line = "- Flow: police; state: REFERRED; generated 2022-09-12T00:00:00"
+    assert drafted_label(line) == "- Flow: police; drafted at referral 12 Sep 2022"
+
+
+def test_legend_lists_only_what_is_drawn() -> None:
+    from mule_sop.app.data import Display
+    from mule_sop.app.graph import flow_figure
+
+    names = {t.name for t in flow_figure(view([], []), "naive", Display()).data if t.name}
+    assert names == {"victim payment", "not held"}  # nothing held: no orange or yellow entries
+
+
+def queue_page_only() -> None:
+    from mule_sop.app import views
+
+    views.queue_page()
+
+
+def test_queue_hides_a_constant_intake_score_and_shows_ticks(
+    out: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from streamlit.testing.v1 import AppTest
+
+    from mule_sop.app import views
+    from mule_sop.app.data import EXTERNAL_SCORE
+
+    monkeypatch.setenv("OUTPUT_DIR", str(out))
+    views.bundle.clear()
+    at = AppTest.from_function(queue_page_only, default_timeout=30).run()
+    frame = at.dataframe[0].value
+    assert "intake score" not in frame.columns  # one case: the score is constant
+    assert EXTERNAL_SCORE in frame.columns and frame[EXTERNAL_SCORE].iloc[0] == ""  # police flow
+    assert frame["likely innocent"].iloc[0] in ("✓", "—")
+
+
+def test_reports_page_shows_no_raw_account_ids(out: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from streamlit.testing.v1 import AppTest
+
+    from mule_sop.app import views
+
+    ckpt = out / "str" / "checkpoints" / "CASE000001.json"
+    saved = json.loads(ckpt.read_text())
+    saved["draft"]["facts_section"] = ["Account SIM-BEN000051 opened 2022-08-10. [F01]"]
+    saved["draft"]["checks"] = [{"sentence": "SIM-MULE000136 paid SIM-BEN000051 [F01, F02].",
+                                 "problems": ["SIM-BEN000051 amount not in facts"],
+                                 "cited": True}]  # fmt: skip
+    saved["package"] = {"generated_at": "2022-09-12T00:00:00"}
+    ckpt.write_text(json.dumps(saved))
+    (out / "str" / "CASE000001_referral.md").write_text(
+        "- Account: `SIM-BEN000051`\n- Flow: police; state: REFERRED; generated 2022-09-12T00:00:00"
+    )
+    meta = json.loads((out / "app" / "meta.json").read_text())
+    meta["display_ids"] = {"SIM-BEN000051": "ACC-0001", "SIM-MULE000136": "ACC-0002"}
+    (out / "app" / "meta.json").write_text(json.dumps(meta))
+    monkeypatch.setenv("OUTPUT_DIR", str(out))
+    views.bundle.clear()
+    at = AppTest.from_function(run_page, args=("reports_page",), default_timeout=30).run()
+    text = " ".join(m.value for m in at.markdown)
+    assert not re.search(r"SIM-(MULE|BEN|LAYER)\d+", text)
+    assert "ACC-0001" in text and "drafted at referral 12 Sep 2022" in text and "CHECK" in text

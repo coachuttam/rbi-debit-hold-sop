@@ -18,6 +18,8 @@ from mule_sop.app.data import (
     BundleMissing,
     Display,
     cite_html,
+    deadline_status,
+    drafted_label,
     evidence,
     fact_texts,
     late_headline,
@@ -88,14 +90,15 @@ def pill(text: str, colour: str) -> str:
     return f"`{text}`"
 
 
-def table(frame: pd.DataFrame) -> None:
+def table(frame: pd.DataFrame, **options: Any) -> None:
     frame = frame.copy()
     for col in frame.columns:  # text columns may be object or pandas' string dtype
-        frame[col] = frame[col].map(d().text)
+        frame[col] = frame[col].map(lambda v: ("✓" if v else "—") if isinstance(v, bool)
+                                    else d().text(v))  # fmt: skip
     if REUSED:
-        show_table(frame)
+        show_table(frame, **options)
     else:
-        st.dataframe(frame, hide_index=True)
+        st.dataframe(frame, hide_index=True, **options)
 
 
 def md(text: str, **kwargs: Any) -> None:
@@ -228,16 +231,26 @@ def queue_page() -> None:
         )
         rows.append({
             "case": c["case_id"], "flow": c["flow"], "state": c["state"],
-            "intake score": round(c["score"] or 0.0, 2), EXTERNAL_SCORE: external_score(c),
-            "top reason": (src.get("reasons") or ["—"])[0][:90],
+            "intake score": round(c["score"] or 0.0, 2),
+            EXTERNAL_SCORE: f"{c['score']:.2f}" if c["flow"] == "bank" else "",
+            "top reason": (src.get("reasons") or ["—"])[0],
             "account age (days)": c["account_age_days"],
             "suggested hold": inr(sum(s.get("amount", 0.0) for s in c["sources"])),
             "next deadline": next_deadline(c, now),
-            "likely innocent": "review" if innocent else "",
+            "likely innocent": innocent,
         })  # fmt: skip
-    st.caption(f"{len(rows)} cases · clocks as of {now:%d %b %Y} (sidebar). Intake score = "
-               "trace confidence (police) or the detection score (bank).")  # fmt: skip
-    table(pd.DataFrame(rows))
+    frame = pd.DataFrame(rows)
+    notes = [f"{len(rows)} cases · clocks as of {now:%d %b %Y} (sidebar day slider)."]
+    if frame["intake score"].nunique() <= 1:
+        frame = frame.drop(columns="intake score")
+    else:
+        notes.append("Intake score = trace confidence (police) or detection score (bank).")
+    notes.append(f"{EXTERNAL_SCORE}: shown for bank-flow cases; police-flow cases start "
+                 "from a complaint, not a score.")  # fmt: skip
+    st.caption(" ".join(notes))
+    config = {"top reason": st.column_config.TextColumn(
+        "top reason", width="large", help="Full reasons on Case detail")}  # fmt: skip
+    table(frame, column_config=config, row_height=56)
 
 
 def detail_page() -> None:
@@ -293,17 +306,12 @@ def timeline_page() -> None:
     st.markdown(pill("audit chain verified" if ok else "audit chain FAILED", OK if ok else BAD),
                 unsafe_allow_html=True)  # fmt: skip
     st.subheader(f"SOP clocks as of {now:%d %b %Y}")
-    rows = []
-    for k, v in sorted(c["deadlines"].items(), key=lambda kv: kv[1] or ""):
-        left = pd.Timestamp(v) - pd.Timestamp(now) if v else pd.Timedelta(0)
-        status = "due" if left.total_seconds() > 0 else "passed"
-        status = "missed" if k in c["missed"] else status
-        countdown = f"{left.days} d {left.seconds // 3600} h" if status == "due" else ""
-        rows.append({"deadline": k, "due": when(v), "status": status, "countdown": countdown})
-    table(pd.DataFrame(rows))
+    table(pd.DataFrame([{"deadline": k, "due": when(v), "status": deadline_status(c, k, v, now)}
+                        for k, v in sorted(c["deadlines"].items(), key=lambda kv: kv[1] or "")
+                        if v]))  # fmt: skip
     st.subheader("Steps")
-    table(pd.DataFrame([{"when": when(h["at"]), "from": h["from"], "to": h["to"]}
-                        for h in c["history"]]))  # fmt: skip
+    up_to_now(pd.DataFrame([{"when": when(h["at"]), "at": h["at"], "from": h["from"],
+                             "to": h["to"]} for h in c["history"]]), now, "steps")  # fmt: skip
     st.subheader("Notice and reminders")
     bank = demo_bank()
     due = datetime.fromisoformat(c["deadlines"].get("explanation") or c["times"].get("hold")
@@ -319,11 +327,27 @@ def timeline_page() -> None:
             reminder = render_reminder(channel, bank, c["case_id"], c["account_id"], due)
             notice_card(reminder.body, channel)
     st.subheader("Escalations and release-risk alerts")
-    table(pd.DataFrame([{"alert": a["name"], "raised": when(a["at"]),
-                         "acted": when(c["acted"].get(a["name"]))} for a in c["alerts"]])
-          if c["alerts"] else pd.DataFrame({"alert": ["none"]}))  # fmt: skip
+    up_to_now(pd.DataFrame([{"raised": when(a["at"]), "at": a["at"], "alert": a["name"],
+                             "acted": when(c["acted"].get(a["name"]))} for a in c["alerts"]]),
+              now, "alerts")  # fmt: skip
     st.subheader("Audit events")
-    table(pd.DataFrame(audit_events(str(b.meta["audit_path"]), c["case_id"])))
+    events = audit_events(str(b.meta["audit_path"]), c["case_id"])
+    rows = [{"when": when(e["ts"]), "at": e["ts"], "actor": e["actor"], "action": e["action"]}
+            for e in events]  # fmt: skip
+    up_to_now(pd.DataFrame(rows), now, "audit events")
+
+
+def up_to_now(frame: pd.DataFrame, now: datetime, what: str) -> None:
+    """Rows up to the as-of moment; later ones are hidden and counted."""
+    if frame.empty:
+        st.caption(f"No {what}.")
+        return
+    at = pd.to_datetime(frame["at"], format="ISO8601")  # whole and fractional seconds mix
+    shown = frame[at <= pd.Timestamp(now)].drop(columns="at")
+    hidden = len(frame) - len(shown)
+    table(shown if len(shown) else pd.DataFrame({"when": [f"nothing yet on {now:%d %b %Y}"]}))
+    if hidden:
+        st.caption(f"{hidden} later {what} hidden: move the day slider to see them.")
 
 
 @st.cache_resource
@@ -372,6 +396,7 @@ def notice_card(body: str, channel: str) -> None:
 def comparison(b: Bundle, request_id: str, moment: str, key: str) -> None:
     """Ours vs naive for one police request, side by side, with a generated headline."""
     view = b.request(request_id)[moment]
+    reported = float(b.request(request_id)["reported_amount"]) or 1.0
     ours, naive = totals(view["ours"]), totals(view["naive"])
     days = int(b.meta["demo"]["late_days"]) if moment == "late" else 0
     if moment == "late":
@@ -385,7 +410,7 @@ def comparison(b: Bundle, request_id: str, moment: str, key: str) -> None:
         holds = view[which]
         with col:
             st.subheader(title)
-            a, b2 = st.columns(2)
+            a, b2, c3 = st.columns(3)
             with a:
                 if which == "ours":
                     card("Innocent accounts", f"{t['innocent_accounts']:.0f}",
@@ -397,6 +422,10 @@ def comparison(b: Bundle, request_id: str, moment: str, key: str) -> None:
             with b2:
                 card("Innocent ₹ frozen", inr(t["innocent_inr"]),
                      f"of {inr(t['total_inr'])} on {t['accounts']:.0f} accounts")  # fmt: skip
+            with c3:
+                card("Total held vs reported", f"{inr(t['total_inr'])} = "
+                     f"{t['total_inr'] / reported:.1f}×",
+                     f"reported {inr(reported)}; on {t['accounts']:.0f} accounts")  # fmt: skip
             frame = pd.DataFrame([{"account": h["account_id"], "hold": inr(h["amount"]),
                                    "innocent (truth)": h["innocent"]}
                                   | ({"sent to review": h["likely_innocent"]} if which == "ours"
@@ -417,7 +446,9 @@ def police_page() -> None:
     md(f"Reported {inr(r['reported_amount'])}; victim paid {when(r['txn_ts'])}; request "
              f"received {when(r['received_ts'])}.")  # fmt: skip
     late = f"Late: day {b.meta['demo']['late_days']} after the victim's payment"
-    moment = st.radio("Trace time", ["At receipt", late], horizontal=True)
+    moment = st.radio(
+        "Trace time", ["At receipt", late], horizontal=True, index=1 if rid == demo else 0
+    )  # the Demo 9 view by default
     comparison(b, rid, "receipt" if moment == "At receipt" else "late", key="police")
 
 
@@ -440,9 +471,12 @@ def show_str(cid: str) -> None:
         return
     dr = files["draft"]
     facts = {k: d().text(v) for k, v in fact_texts(dr["facts_section"]).items()}
+    drafted = files["package"].get("generated_at")
     with st.expander("Referral package", expanded=False):
-        md(files["referral_md"])
+        md(drafted_label(files["referral_md"]))
     st.subheader("Hybrid STR draft (pre-generated)")
+    if drafted:
+        st.markdown(pill(f"drafted at referral {when(drafted)[:11]}", OK), unsafe_allow_html=True)
     st.caption(f"Model `{dr['model']}` · source {dr['source']} · {dr['seconds']:.0f} s to draft. "
                "Facts section: template, every fact cited. Grounds: LLM, each sentence "
                "checked. Hover a citation to see its fact.")  # fmt: skip
@@ -501,17 +535,31 @@ def policy_page() -> None:
 
 def evidence_page() -> None:
     st.header("Evidence")
-    st.caption("Every block is copied verbatim from a saved report file; no number on this "
-               "page is typed by hand. Follow 'source' to see the whole file.")  # fmt: skip
-    for e in evidence(out_dir()):
-        st.subheader(e["title"])
-        if e["body"]:
-            st.markdown(e["body"].split("\n", 1)[1] if e["body"].startswith("## ") else e["body"])
-        else:
-            st.warning(e["missing"])
-        st.markdown(f"Source: [`outputs/{e['file']}`](?view=source&file={e['file']}) · "
-                    f"section '{e['heading']}'")  # fmt: skip
-        st.divider()
+    st.caption("Copied from saved report files and only formatted for display: no number on "
+               "this page is typed by hand. Every block names its seed set and links to its "
+               "source file.")  # fmt: skip
+    blocks = evidence(out_dir())
+    groups = list(dict.fromkeys(e["group"] for e in blocks))
+    for gi, group in enumerate(groups):
+        st.subheader(group)
+        for e in [b for b in blocks if b["group"] == group]:
+            source = (f"Source: [`outputs/{e['file']}`](?view=source&file={e['file']}) · "
+                      f"section '{e['heading']}'")  # fmt: skip
+            if gi == 0:  # the claims, in plain words, first and open
+                st.markdown(f"**{e['title']}**")
+                body_or_missing(e)
+                st.caption(source)
+                continue
+            with st.expander(e["title"]):
+                body_or_missing(e)
+                st.caption(source)
+
+
+def body_or_missing(e: dict[str, Any]) -> None:
+    if e["body"]:
+        st.markdown(e["body"])
+    else:
+        st.warning(e["missing"])
 
 
 def source_page(relative: str) -> None:

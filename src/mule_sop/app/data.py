@@ -15,34 +15,61 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-BANNER = "Prototype · synthetic data only"
+BANNER = "Prototype · synthetic data only · dates from the synthetic dataset"
 EXTERNAL_SCORE = "External score (simulated — stands in for MuleHunter or similar)"
 DEMO_PHONE = "+91 00000 00000 (demo number)"  # replaces the bank config's phone placeholder
 MASKED = re.compile(r"\bSIM-(?!VIC|SHOP|REQ|TXN)[A-Z]+\d+\b")  # shown as ACC-nnnn
 CITATION = re.compile(r"\[(F\d+)\]")
+CITATIONS = re.compile(r"\[(F\d+(?:,\s*F\d+)*)\]")  # [F05] or [F05, F04]
+REFERRAL_STATE = re.compile(r"state: [A-Z_]+; generated (\S+)")
 LIVE_LLM_WARNING = (
     "Generating live loads the local fine-tuned model through Ollama (about 5 GB of RAM). "
     "On an 8 GB laptop close other apps first; generation takes a few minutes."
 )
 
-# Evidence page: (title, report file relative to the output dir, section heading prefix).
-EVIDENCE: list[tuple[str, str, str]] = [
-    ("Claims we can make", "sensitivity/report.md", "Claims we can make"),
-    ("Capture vs request delay", "sensitivity/report.md", "request_delay_hours"),
-    ("Sensitivity: victims per mule", "sensitivity/report.md", "victims_per_mule"),
-    ("Sensitivity: genuine reply rates", "sensitivity/report.md", "reply_rates_genuine"),
-    ("Sensitivity: police continue-order rate", "sensitivity/report.md", "police_continue_share"),
-    ("Tracing defaults on fresh seeds 100-109: pass rule", "tracing/fresh_seeds/report.md",
-     "Re-validation on fresh seeds"),
-    ("Tracing on fresh seeds: rules vs naive", "tracing/fresh_seeds/report.md",
-     "Rules vs naive baseline"),
-    ("Tracing on fresh seeds: request delay", "tracing/fresh_seeds/report.md",
-     "Request delay after the victim credit"),
-    ("GNN powered evaluation (seeds 44-66)", "detection/gnn_powered.md", "Pre-registered claim"),
-    ("GNN confirmatory test, fresh seeds 67-89 (negative result)", "detection/gnn_confirm.md",
-     "Pre-registered claim"),
-    ("GNN confirmatory test: recall", "detection/gnn_confirm.md", "Recall"),
+# Evidence page: (group, title, report file under the output dir, section heading prefix,
+# unit for bracketed level ranges). Groups render in this order; the first is shown open.
+CLAIMS_GROUP, WORKED_GROUP, FAILED_GROUP = (
+    "Claims we can make",
+    "What the evidence shows",
+    "What didn't work",
+)
+EVIDENCE: list[tuple[str, str, str, str, str]] = [
+    (CLAIMS_GROUP, "Claims we can make", "sensitivity/report.md", "Claims we can make", "h"),
+    (WORKED_GROUP, "Capture vs police request delay", "sensitivity/report.md",
+     "request_delay_hours", "h"),
+    (WORKED_GROUP, "Sensitivity: victims per mule", "sensitivity/report.md",
+     "victims_per_mule", "victims"),
+    (WORKED_GROUP, "Sensitivity: genuine customers' reply rates", "sensitivity/report.md",
+     "reply_rates_genuine", ""),
+    (WORKED_GROUP, "Sensitivity: police continue-order rate", "sensitivity/report.md",
+     "police_continue_share", ""),
+    (WORKED_GROUP, "Tracing defaults re-checked on fresh seeds: pass rule",
+     "tracing/fresh_seeds/report.md", "Re-validation on fresh seeds", ""),
+    (WORKED_GROUP, "Tracing rules vs naive tracing", "tracing/fresh_seeds/report.md",
+     "Rules vs naive baseline", ""),
+    (WORKED_GROUP, "Tracing vs request delay", "tracing/fresh_seeds/report.md",
+     "Request delay after the victim credit", ""),
+    (FAILED_GROUP, "GNN: confirmatory test on fresh seeds (no measurable gain)",
+     "detection/gnn_confirm.md", "Pre-registered claim", ""),
+    (FAILED_GROUP, "GNN: confirmatory test, recall by budget", "detection/gnn_confirm.md",
+     "Recall", ""),
+    (FAILED_GROUP, "GNN: powered evaluation (gain came from fusion, not the GNN)",
+     "detection/gnn_powered.md", "Pre-registered claim", ""),
 ]  # fmt: skip
+NAMES = {  # display names for arm, rule and metric keys in the saved reports (formatting only)
+    "c_fused_rank_gnn": "Fused + GNN rank average", "a_fused_gnn": "Fused + GNN (weighted)",
+    "b_rank_average": "Behaviour + GNN rank average", "fused_no_gnn": "Fused, no GNN",
+    "naive_baseline": "Naive tracing", "lowest_intermediate_balance": "Lowest intermediate balance",
+    "innocent_accounts_held": "innocent accounts held", "innocent_inr_held": "innocent ₹ held",
+    "behaviour": "Behaviour only", "proportional": "Proportional", "fifo": "FIFO",
+    "lifo": "LIFO", "main:": "per complaint:", "merged:": "merged per account:",
+}  # fmt: skip
+SHARES = re.compile(r'\{"genuine": ([\d.]+), "partial": ([\d.]+), "none": ([\d.]+)\}')
+RANGE = re.compile(r"\[(\d+), (\d+)\]")
+SEED_LIST = re.compile(r"\[(\d+(?:, \d+){2,})\]")
+RAW_INR = re.compile(r"(innocent ₹ held default )([\d,.]+)( vs naive )([\d,.]+)")
+SEEDS = re.compile(r"[Ss]eeds (?:\[([\d, ]+)\]|(\d+)-(\d+))")
 
 
 class BundleMissing(FileNotFoundError):
@@ -124,16 +151,55 @@ def safe_source(output_dir: Path, relative: str) -> Path:
     return path
 
 
+def seed_set(text: str) -> str:
+    """The report's seed set as written in it, e.g. 'seeds 42–46'."""
+    m = SEEDS.search(text)
+    if not m:
+        return "seeds not stated"
+    if m.group(1):
+        seeds = [int(s) for s in m.group(1).split(",")]
+        consecutive = seeds == list(range(seeds[0], seeds[-1] + 1))
+        return (
+            f"seeds {seeds[0]}–{seeds[-1]}"
+            if consecutive
+            else f"seeds {', '.join(map(str, seeds))}"
+        )
+    return f"seeds {m.group(2)}–{m.group(3)}"
+
+
+def _span(numbers: str) -> str:
+    n = [int(s) for s in numbers.split(",")]
+    return f"{n[0]}–{n[-1]}" if n == list(range(n[0], n[-1] + 1)) else ", ".join(map(str, n))
+
+
+def pretty(text: str, unit: str = "") -> str:
+    """Display formatting of a saved report section; the numbers themselves are unchanged."""
+    from mule_sop.tracing.hold import inr
+
+    text = SHARES.sub(lambda m: " · ".join(f"{k} {float(v):.0%}" for k, v in
+                                           zip(("genuine", "partial", "none"), m.groups(),
+                                               strict=True)), text)  # fmt: skip
+    text = SEED_LIST.sub(lambda m: _span(m.group(1)), text)
+    text = RANGE.sub(lambda m: f"{m.group(1)}–{m.group(2)}{' ' + unit if unit else ''}", text)
+    for raw, name in sorted(NAMES.items(), key=lambda kv: -len(kv[0])):
+        text = re.sub(rf"(?<![\w-]){re.escape(raw)}(?![\w-])", name, text)
+    return RAW_INR.sub(lambda m: f"{m.group(1)}{inr(float(m.group(2).replace(',', '')))}"
+                       f"{m.group(3)}{inr(float(m.group(4).replace(',', '')))}", text)  # fmt: skip
+
+
 def evidence(output_dir: Path) -> list[dict[str, Any]]:
-    """Every evidence block: title, source file, its verbatim section (or why it's missing)."""
+    """Every evidence block: group, title with the report's seed set, source file, its
+    verbatim section formatted for display (or why it's missing)."""
     out = []
-    for title, relative, heading in EVIDENCE:
+    for group, title, relative, heading, unit in EVIDENCE:
         path = output_dir / relative
         text = path.read_text() if path.exists() else ""
         body = section(text, heading) if text else None
+        if body is not None:
+            body = pretty(body.split("\n", 1)[1].strip() if "\n" in body else "", unit)
         why = None if body else f"section '{heading}' not found in {relative}"
-        out.append({"title": title, "file": relative, "heading": heading, "body": body,
-                    "missing": why})  # fmt: skip
+        out.append({"group": group, "title": f"{title} ({seed_set(text)})", "file": relative,
+                    "heading": heading, "body": body, "missing": why})  # fmt: skip
     return out
 
 
@@ -205,13 +271,69 @@ def fact_texts(facts_section: list[str]) -> dict[str, str]:
 
 
 def cite_html(sentence: str, facts: dict[str, str]) -> str:
-    """The sentence as HTML with each [Fnn] citation showing its fact on hover."""
+    """The sentence as HTML with each cited fact id ([F05] or [F05, F04]) showing its fact on
+    hover."""
 
     def tag(fid: str) -> str:
         fact = html.escape(facts.get(fid, "fact not found"), quote=True)
         return (f'<span title="{fact}" style="text-decoration:underline dotted;cursor:help;">'
-                f"[{fid}]</span>")  # fmt: skip
+                f"{fid}</span>")  # fmt: skip
 
-    parts = CITATION.split(sentence)  # text, id, text, id, ...
-    out = [tag(part) if i % 2 else html.escape(part) for i, part in enumerate(parts)]
+    parts = CITATIONS.split(sentence)  # text, ids, text, ids, ...
+    out = [
+        "[" + ", ".join(tag(f.strip()) for f in part.split(",")) + "]" if i % 2
+        else html.escape(part)
+        for i, part in enumerate(parts)
+    ]  # fmt: skip
     return "".join(out)
+
+
+def drafted_label(referral_md: str) -> str:
+    """The referral package's state line as 'drafted at referral <date>' (display only)."""
+    return REFERRAL_STATE.sub(lambda m: f"drafted at referral {_day(m.group(1))}", referral_md)
+
+
+def _day(value: Any) -> str:
+    import pandas as pd
+
+    return pd.Timestamp(value).strftime("%d %b %Y")
+
+
+def deadline_event(case: dict[str, Any], key: str) -> tuple[str, str] | None:
+    """(time, what happened) that answers a deadline, if anything did."""
+    times, reason = case["times"], str(case.get("close_reason") or "")
+    if key == "notice" and times.get("notice"):
+        return times["notice"], "notice sent"
+    if key == "explanation" and times.get("explanation"):
+        return times["explanation"], "explanation received"
+    if key == "decision" and times.get("explanation"):
+        if times.get("referral") and times["referral"] >= times["explanation"]:
+            return times["referral"], "decided: continue and refer"
+        if times.get("closed"):
+            return times["closed"], "decided: release"
+    if key == "police_window" and times.get("closed") and reason.startswith("authority"):
+        return times["closed"], "police direction"
+    return None
+
+
+def deadline_status(case: dict[str, Any], key: str, due: str, now: Any) -> str:
+    """'met (<event> <date>)', 'missed', a countdown, or why the clock ended (ADR-047)."""
+    import pandas as pd
+
+    now = pd.Timestamp(now)
+    if key in case["missed"]:
+        return "missed"
+    event = deadline_event(case, key)
+    if event and pd.Timestamp(event[0]) <= now:
+        return f"met ({event[1]} {_day(event[0])})"
+    if pd.Timestamp(due) > now:
+        left = pd.Timestamp(due) - now
+        return f"due in {left.days} d {left.seconds // 3600} h"
+    closed = case["times"].get("closed")
+    if key == "explanation":
+        return "lapsed: no explanation from the customer"
+    if key == "police_window":
+        return "ended: no police direction within the window"
+    if closed and pd.Timestamp(closed) <= now:
+        return f"not needed (case closed {_day(closed)})"
+    return "lapsed"

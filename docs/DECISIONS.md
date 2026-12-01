@@ -660,6 +660,26 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Toolbar:** `.streamlit/config.toml` sets `client.toolbarMode = "minimal"`, so there is no Deploy button, and turns usage stats off.
 - **Re-measured:** all pages plus 9 demo steps in 1.9 s, peak 183 MB RSS.
 
+**Visual-review fixes, batch 2 (owner, 1 Dec 2026):**
+- **Queue:**
+  - The intake score is hidden when it is constant.
+  - The labelled external score is filled for bank-flow cases and left blank for police flow, with a caption saying why.
+  - Top reasons sit in a wide two-line column with a header tooltip; the full reasons are on Case detail.
+  - True/false values show as ✓/—, in every table.
+- **Timeline:** clocks read "met (<event> <date>)", "missed", "due in …", or why the clock ended ("lapsed: no explanation from the customer", "ended: no police direction within the window", "not needed (case closed …)"). The logic is `deadline_status`. Steps, alerts and audit events after the as-of day are hidden and counted. Audit times are formatted like steps.
+- **Police request:**
+  - It opens on the Demo 9 request at day 7.
+  - A new card shows total held vs reported (e.g. ₹45,064 = 1.0× vs ₹11.6L = 25.4×).
+  - The graph legend lists only what is drawn.
+- **STR:** neutral ids in the text, the facts and the CHECK reasons, and a test asserts no raw id reaches the page. Each id in a multi-citation ([F05, F04]) has its own hover. The referral's state line and a pill read "drafted at referral <date>".
+- **Evidence:** three groups, in this order:
+  - "Claims we can make", shown open, in plain words;
+  - "What the evidence shows", with each table in an expander;
+  - "What didn't work", holding the GNN tests.
+  Every heading carries the seed set read from its report. Arm, rule and metric names, JSON level headers and raw ₹ values are formatted for display (`pretty`); the numbers are unchanged.
+- **Banner:** "Prototype · synthetic data only · dates from the synthetic dataset".
+
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
