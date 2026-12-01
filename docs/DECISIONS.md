@@ -533,8 +533,39 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
   - The random draws changed (one direction draw per police line), so seed-level differences are partly new draws, not only the rule change.
 - **Data limitation found:** the simulated ledger ignores holds, so money already held can still leave the account in the data. 5.4 ± 2.2 times a seed, a later complaint found the earlier lines already above the current balance. The engine then adds nothing. The engine's guarantee is checked per placement (ledger total ≤ balance whenever a line is placed), not continuously.
 
+**Results, item 2: re-validation on fresh seeds 100-109** (1 Dec 2026, `python -m mule_sop.tracing.run --fresh` at 10d6927; `outputs/tracing/fresh_seeds/report.md`; 319 s, 308 MB):
+- **Pass rule: defaults re-validated.**
+  - Proportional at 0.5 vs naive: innocent accounts 2.8 vs 41.3 per complaint and 2.4 vs 37.9 merged. Innocent ₹ about ₹0 vs ₹10.9L per complaint and ₹11.0L merged.
+  - No rule or floor beats the default's capture by more than 2 points with no more innocent accounts. FIFO is 78.2% with 6.9 innocent accounts; floor 0.3/0.2/0.05 is 80.0% with 4.3; LIFO is 77.0% with 0; LIBR is 60.9% with 0.
+- **Proportional vs naive (mean ± sd):** capture 79.8 ± 2.1% vs 100%; total held ₹38.1L vs ₹101.4L; accounts held 346.8 vs 396.8. These are in line with seeds 42-46 (80.1%, 1.2 innocent accounts, ₹37.9L).
+- **Innocent accounts:** proportional holds 2.8 innocent accounts on these seeds (1.2 on seeds 42-46). All 2.8 are deep merchants, and all are flagged likely innocent, so review catches them before a hold. 0.2 ± 0.4 mule accounts a seed are wrongly flagged.
+- **Context (no claim):** LIFO and LIBR hold no innocent account, at -2.8 and -18.9 points of capture. The pass rule only tests capture gains, so this trade-off is the owner's call.
+- **Request delay:** day 0/3/7 capture and innocent holds behave as in ADR-038. At day 7, proportional holds 20.4 innocent accounts and naive 681.1.
+
+**Results, item 3: sensitivity** (1 Dec 2026, `python -m mule_sop.sensitivity`; `outputs/sensitivity/report.md`; 45 runs, 1,967 s, 1.0 GB). Seeds 42-46, mean over seeds, base → low / high level.
+
+| Assumption | Tracing capture | Tracing innocent accounts | Genuine ₹ held at day 90 | Mule ₹ released | Genuine explained: days to release |
+|---|---|---|---|---|---|
+| Genuine reply rates (0.55 / 0.90 genuine) | 80.1% (world unchanged) | 1.0 (unchanged) | ₹2.9L → ₹5.0L / ₹3.0L | ₹22.0L → ₹34.2L / ₹23.6L | 7.5 → 8.2 / 7.8 |
+| Police continue share (0.5 / 0.95) | 80.1% (unchanged) | 1.0 (unchanged) | ₹2.9L → ₹2.2L / ₹3.6L | ₹22.0L → ₹30.0L / ₹17.5L | 7.5 → 7.5 / 7.5 |
+| Victims per mule ([3, 8] / [25, 50]) | 80.1% → 79.0% / 78.9% | 1.0 → 12.6 / 0.0 | ₹2.9L → ₹4.2L / ₹7.5L | ₹22.0L → ₹12.1L / ₹45.3L | 7.5 → 7.0 / 7.2 |
+| Request delay ([2, 24] h / [72, 168] h) | 80.1% → 96.4% / 45.2% | 1.0 → 0.0 / 11.2 | ₹2.9L → ₹3.0L / ₹4.9L | ₹22.0L → ₹23.4L / ₹24.2L | 7.5 → 7.7 / 7.6 |
+
+- **Flagged assumption-dependent** (pre-registered rule: a move of more than 50% of base):
+  - **Victims per mule:** tracing innocent accounts (1.0 → 12.6 with few victims per mule), genuine ₹ held at day 90, and mule ₹ released (₹12.1L to ₹45.3L).
+  - **Request delay:** tracing innocent accounts (11.2 at 3-7 days) and genuine ₹ held at day 90. Capture moves 35 points (45.2% at 3-7 days) but stays under the 50% rule.
+  - **Genuine reply rates:** genuine ₹ held at day 90 (+72% at the low level) and mule ₹ released (+56%).
+- **Flagged mechanically, not material:** tracing innocent ₹ held is flagged for victims per mule and request delay. Its base is ₹9 and its levels are ₹0-₹303 (mean over seeds), rounding-level amounts. The rule has no absolute floor, and it is kept as pre-registered.
+- **Not flagged:**
+  - Police continue share: every move is under 50%; mule ₹ released moves 36%.
+  - Release days: genuine customers who explained are released in a median 7.0-8.2 days at every level, well inside the 14-day target.
+- **Within noise:** the seed sd is large for genuine ₹ held (±₹2-4.5L) and mule ₹ released (±₹5-26L), so some flagged moves sit inside one sd. The rule was set on means, and the flags stand as reported.
+- **Reading:**
+  - The two headline claims that most depend on one assumption are tracing's "about 1 innocent account" and genuine-customer ₹ at day 90. Innocent accounts held rise to 11-13 when mules have few victims (traced money is a larger share of a thin account) or when requests arrive 3-7 days late. Whether the likely-innocent flag catches them was not measured in these runs. On fresh seeds it caught every one (item 2).
+  - Capture depends mainly on request delay. "80% capture" holds only for 2-72 h requests.
+
 ## Pending
-- Tracing: merge holds across complaints on one account (Step 10, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
+- Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
 - Provenance: separate tracks chosen (ADR-033); matching simulated timing/amounts to IBM only if needed later.
 - GNN in fusion: IBM track first, held-out test period with as-of graphs (ADR-044); off in production (confirmatory test on seeds 67-89: no claim). GNN testing stopped; 8b (simulated-graph fine-tune) is on the roadmap (ADR-045).
