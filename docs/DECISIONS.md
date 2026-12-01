@@ -627,6 +627,19 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 
 **Order:** plan (this ADR) → `prepare` → loaders and tests → pages → demo mode → measure → run command and screenshot checklist. The full suite (pytest exit 0) runs before each commit; nothing is pushed until the owner reviews.
 
+**Built (1 Dec 2026, 4c34ee1; awaiting owner review):**
+- **Bundle:** `python -m mule_sop.app.prepare` takes 46 s and writes about 2 MB plus the seed-42 audit store. It holds 315 cases and 135 police requests, each traced at receipt and at day 7.
+- **Demo picks (by rule):**
+  - **Case CASE000002:** police flow, account 26 days old, referred, with a pre-generated STR.
+  - **Late request SIM-REQ000059 at day 7:** naive tracing freezes 16 innocent accounts (₹7.3L innocent of ₹11.6L). Ours proposes 13 holds (₹0.5L); 3 of them are innocent, and all 3 are flagged likely innocent for review before any hold. The demo script says exactly that.
+- **Measured** on the 8 GB laptop:
+  - server ready in 1.2 s at 94 MB RSS;
+  - rendering every page plus all 9 demo steps in one process takes 1.7 s and peaks at 197 MB RSS.
+  - Both are well inside the 10 s / 1.5 GB budget.
+- **Deviation from ADR-001's single bridge:** aml-pipeline's UI widgets come in through a second `_compat` file, `_compat/ui.py`. `_compat/pipeline.py` imports LightGBM and SHAP, which would slow start-up. The boundary test now allows exactly these two files.
+- **Tests:** `tests/app/` covers the bundle round trip and the missing-bundle hint, section extraction, the source guard, verbatim evidence, STR files, totals, and the demo-pick rule. It also renders every page and every demo step from a fixture bundle with `AppTest` (no exception, banner present).
+- **Maker-checker sandbox** (checked with `AppTest` on the real bundle): the maker approving → refused (R2); a checker at `officer` → refused (below `senior_officer`); `senior_officer` → hold placed.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).
