@@ -57,9 +57,10 @@ def _rupees(amount: float) -> str:
 
 def render_notice(
     channel: Channel, bank: Bank, case_id: str, account_id: str, amount: float,
-    reasons: list[str], explanation_due: datetime,
+    reasons: list[str], explanation_due: datetime, *, decision_days: int,
 ) -> Notice:  # fmt: skip
-    """One notice in the channel's format, with the R4 items."""
+    """One notice in the channel's format, with the R4 items. `decision_days` is the R6
+    timer from the policy file (`timers.decision_days`), never typed here."""
     o, acct, held = bank.nodal_officer, mask(account_id), _rupees(amount)
     due = explanation_due.strftime("%d %b %Y")
     why = reasons[0] if reasons else "activity linked to a reported fraud"
@@ -84,7 +85,8 @@ def render_notice(
         "the police.",
         "",
         f"How to have the hold removed: follow {bank.removal_process_url}, or visit your "
-        "branch with your explanation and documents. We decide within 7 days of receiving it.",
+        "branch with your explanation and documents. We decide within "
+        f"{decision_days} days of receiving it.",  # R6
         "",
         f"Contact: {contact}, {o.address}.",
         "",

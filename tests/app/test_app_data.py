@@ -260,7 +260,7 @@ def test_notice_sentence_ends_before_the_explanation_request() -> None:
     from mule_sop.reporting.notices import load_bank, render_notice
 
     body = render_notice("sms", load_bank(), "C1", "ACC1", 10.0, ["linked to fraud."],
-                         datetime(2022, 9, 9)).body  # fmt: skip
+                         datetime(2022, 9, 9), decision_days=7).body  # fmt: skip
     assert "Reason: linked to fraud. Please explain" in body
 
 
@@ -422,7 +422,9 @@ def test_notice_account_suffix_matches_the_display_id() -> None:
     from mule_sop.reporting.notices import load_bank, render_notice
 
     shown = Display({"SIM-BEN000051": "ACC-0228"}).acc("SIM-BEN000051")
-    body = render_notice("sms", load_bank(), "C1", shown, 10.0, ["x"], datetime(2022, 9, 9)).body
+    body = render_notice(
+        "sms", load_bank(), "C1", shown, 10.0, ["x"], datetime(2022, 9, 9), decision_days=7
+    ).body
     assert f"a/c XX{shown[-4:]} " in body and shown[-4:] == "0228"
 
 

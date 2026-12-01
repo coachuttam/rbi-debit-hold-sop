@@ -20,7 +20,8 @@ DUE = datetime(2022, 9, 8, 23, 59)
 @pytest.mark.parametrize("channel", ["sms", "email", "letter"])
 def test_every_notice_has_the_required_items(channel: str) -> None:
     n = render_notice(channel, BANK, "CASE000001", "SIM-MULE000123", 32_000.0,  # type: ignore[arg-type]
-                      ["₹32,000 traced from complaint SIM-REQ000012 via 1 hop"], DUE)  # fmt: skip
+                      ["₹32,000 traced from complaint SIM-REQ000012 via 1 hop"], DUE,
+                      decision_days=POLICY.timers.decision_days)  # fmt: skip
     assert n.includes >= set(POLICY.notice.must_include)
     body = n.body
     assert "SIM-REQ000012" in body  # reasons

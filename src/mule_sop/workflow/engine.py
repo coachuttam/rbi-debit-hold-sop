@@ -441,7 +441,9 @@ class SopEngine:
                 if any(a.startswith("release_risk") for a in case.acted):
                     break  # a later alert only if no earlier one was acted on (ADR-042)
                 if now >= due_after(referral, day - 1):  # start of day `day` after referral
-                    message = "no police direction: chase police; file STR before day-31 release"
+                    release = self.policy.timers.police_window_days + 1  # R10
+                    message = (f"no police direction: chase police; file STR before "
+                               f"day-{release} release")  # fmt: skip
                     self._alert(case, f"release_risk:day{day}", message)
 
     def act_on_alert(self, case_id: str, alert: str, action: str, actor: str) -> None:

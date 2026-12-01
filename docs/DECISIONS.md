@@ -701,6 +701,11 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - **Ollama must be local.** `Settings` refuses a non-local `OLLAMA_HOST`, from code or from the environment, because case data stays on this machine (ADR-004).
 - **Tests:** `tests/test_security.py`.
 
+**B. Regulatory values from the policy file only:**
+- **R6:** the letter's "We decide within N days" uses `timers.decision_days`. `render_notice` requires it as a keyword argument, so no caller can omit it.
+- **R10:** the release day shown in the day-20/25 alert and the demo narration is `timers.police_window_days + 1`.
+- **Tests:** `tests/workflow/test_policy_driven.py` edits a copy of the YAML (decision days 5, police window 20) and checks that the letter text, the release timing and the alert text all follow it.
+
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).
 - India STR format (ADR-010): drafts are labelled "format to be aligned with FIU-IND requirements" (ADR-043).

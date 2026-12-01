@@ -48,6 +48,14 @@ REVIEW, OK, BAD = "rgba(210,153,34,0.30)", "rgba(46,160,67,0.25)", "rgba(214,39,
 
 
 # -- shared ---------------------------------------------------------------------------------
+@st.cache_resource
+def policy() -> Any:
+    """The active policy file (every regulatory value shown in the app comes from it)."""
+    from mule_sop.workflow.policy import load_policy
+
+    return load_policy(Settings().policy_file)
+
+
 def out_dir() -> Path:
     return Path(Settings().output_dir)
 
@@ -339,7 +347,8 @@ def timeline_page() -> None:
     with st.expander(f"Notice ({channel}) sent {when(c['times'].get('notice'))}", expanded=True):
         n = render_notice(channel, bank, c["case_id"], d().acc(c["account_id"]),
                           sum(x["amount"] for x in c["lines"]),
-                          ["activity linked to a reported fraud"], due)  # fmt: skip
+                          ["activity linked to a reported fraud"], due,
+                          decision_days=policy().timers.decision_days)  # fmt: skip
         notice_card(n.body, channel)
     for r in c["reminders"]:
         with st.expander(f"Reminder, window day {r['day']}, sent {when(r['at'])}"):
@@ -630,7 +639,8 @@ STEPS: list[tuple[str, int, str]] = [
     ("Maker-checker approval", 30, "The analyst proposes; a checker of the right level approves. "
      "Try approving as the maker: the engine refuses."),
     ("Customer notice", 20, "The customer is told promptly, with reasons and how to explain."),
-    ("SOP clocks", 30, "Every deadline is tracked: explanation, decision, referral, day 31."),
+    ("SOP clocks", 30, "Every deadline is tracked: explanation, decision, referral, day "
+     "{release_day} release."),
     ("Referral and STR draft", 40, "Unexplained cases are referred; the STR draft is ready, with "
      "every LLM sentence checked and flagged ones highlighted."),
     ("A late police request", 60, "Seven days late, money has spread. Naive tracing freezes "
@@ -647,6 +657,7 @@ def demo_page() -> None:
     step = int(st.session_state.get("demo_step", 0))
     total = sum(s[1] for s in STEPS)
     title, seconds, say = STEPS[step]
+    say = say.replace("{release_day}", str(policy().timers.police_window_days + 1))  # R10
     c = b.case(pick["case_id"])
     st.session_state["case_id"] = c["case_id"]
     police = next(s for s in c["sources"] if s.get("kind") == "police")
@@ -717,7 +728,8 @@ def timeline_brief(c: dict[str, Any], notice: bool) -> None:
         channel: Literal["sms", "letter"] = "sms" if c["digital_contact"] else "letter"
         n = render_notice(channel, demo_bank(), c["case_id"], d().acc(c["account_id"]),
                           sum(x["amount"] for x in c["lines"]),
-                          ["activity linked to a reported fraud"], due)  # fmt: skip
+                          ["activity linked to a reported fraud"], due,
+                          decision_days=policy().timers.decision_days)  # fmt: skip
         notice_card(n.body, channel)
         return
     now = as_of()

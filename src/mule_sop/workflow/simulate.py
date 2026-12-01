@@ -250,6 +250,7 @@ class Simulation:
         text = render_notice(
             channel, self.bank, case_id, case.account_id, case.active_total(),
             ["activity linked to a reported fraud"], due,
+            decision_days=self.policy.timers.decision_days,
         ).body  # fmt: skip
         self.engine.send_notice(case_id, channel, "system:notices", text)
         probs = self.cfg["responses"][self.group(case.account_id)]
