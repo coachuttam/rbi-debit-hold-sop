@@ -679,6 +679,20 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
   Every heading carries the seed set read from its report. Arm, rule and metric names, JSON level headers and raw ₹ values are formatted for display (`pretty`); the numbers are unchanged.
 - **Banner:** "Prototype · synthetic data only · dates from the synthetic dataset".
 
+**Visual-review fixes, batch 3 (owner, 1 Dec 2026):**
+- **Traced edges:** label "₹X traced (of ₹Y sent)" when other money was mixed in. `prepare` now stores, for each traced edge, everything the sender paid that receiver between the victim's payment and the trace time. For example, Demo 3 shows "₹486 traced (of ₹16,198 sent)".
+- **Notices:** the masked account suffix comes from the display id (ACC-0228 → XX0228), and a test checks this.
+- **Review is not a hold:**
+  - On our side, a likely-innocent proposal is "sent to review (not held)" everywhere: cards, table outcome, graph labels, yellow review edges, and the legend "innocent: sent to review".
+  - Totals split into held and sent to review (`totals(review_step=...)`); naive tracing has no review step, so everything it proposes is held.
+  - Demo 9's headline: "ours holds ₹44,387 and sends 3 innocent accounts (₹677) to review instead of holding them".
+- **Trace tables:** innocent and review rows come first in both tables.
+- **Graph labels:** shops show as SHOP-nnnn (display only).
+- **Queue:** a flow filter (all / bank / police), with bank-flow cases first. Column widths are fixed, and the header reads "external score (simulated)", with the full label in the tooltip and caption.
+- **STR:** CHECK amounts show as ₹. Citations after the final full stop move inside it and merge ("[F03]. [F05]" → "[F03, F05].").
+- **Demo 7:** the "missed" column is replaced by the timeline's status (met / missed / due / lapsed) at the sidebar day.
+
+
 
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).

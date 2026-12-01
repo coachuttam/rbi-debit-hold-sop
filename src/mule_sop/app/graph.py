@@ -29,20 +29,27 @@ def labelled(
     return shown
 
 
-def flow_edges(view: dict[str, Any], which: str) -> list[tuple[str, str, float]]:
-    """(sender, receiver, amount): the victim's payment, then our trace or naive reach."""
+def flow_edges(view: dict[str, Any], which: str) -> list[tuple[str, str, float, float]]:
+    """(sender, receiver, traced, sent): the victim's payment, then our trace (traced money,
+    and everything sent on that transfer pair) or the naive reach (transfer amounts)."""
     v = view["victim_edge"]
-    edges = {(v["src"], v["dst"]): float(v["amount"])}
+    edges = {(v["src"], v["dst"]): (float(v["amount"]), float(v["amount"]))}
     rest = view["ours_edges"] if which == "ours" else view["naive_edges"]
     for e in rest:
-        edges.setdefault((e["src"], e["dst"]), float(e.get("amount", 0.0)))
-    return [(a, b, amt) for (a, b), amt in edges.items()]
+        amount = float(e.get("amount", 0.0))
+        edges.setdefault((e["src"], e["dst"]), (amount, float(e.get("sent", amount))))
+    return [(a, b, amt, sent) for (a, b), (amt, sent) in edges.items()]
 
 
-def layers(edges: list[tuple[str, str, float]], root: str) -> dict[str, int]:
+def edge_label(traced: float, sent: float) -> str:
+    """'₹X traced (of ₹Y sent)' when other money was mixed into the transfers."""
+    return f"{inr(traced)} traced (of {inr(sent)} sent)" if sent > traced + 0.5 else inr(traced)
+
+
+def layers(edges: list[tuple[str, str, float, float]], root: str) -> dict[str, int]:
     """Fewest hops from the victim (breadth first)."""
     out = defaultdict(list)
-    for a, b, _ in edges:
+    for a, b, _, _ in edges:
         out[a].append(b)
     depth, frontier = {root: 0}, [root]
     while frontier:
@@ -79,18 +86,21 @@ def node_style(
     shown: set[str],
     review_step: bool = True,
 ) -> tuple[str, str, str]:
-    """(colour, label, hover); an empty label means hover only."""
+    """(colour, label, hover); an empty label means hover only. With a review step (ours), a
+    proposal flagged likely innocent is sent to review, never called held."""
+    name = display.short(acc)
     if acc == victim:
-        return RED, f"victim<br>{display.acc(acc)}", f"{display.acc(acc)} (victim)"
+        return RED, f"victim<br>{name}", f"{name} (victim)"
     h = held.get(acc)
     if h is None:
-        name = display.acc(acc)
         return GREY, name if acc in shown else "", f"{name}: not held"
-    review = " · review" if h["likely_innocent"] and review_step else ""  # naive has no review
     colour = YELLOW if h["innocent"] else ORANGE
-    hover = f"{display.acc(acc)}: {inr(h['amount'])} held{review}"
-    label = f"{display.acc(acc)}<br>{inr(h['amount'])} held{review}"
-    return colour, label if acc in shown else "", hover
+    what = "to review (not held)" if h["likely_innocent"] and review_step else "held"
+    return (
+        colour,
+        f"{name}<br>{inr(h['amount'])} {what}" if acc in shown else "",
+        (f"{name}: {inr(h['amount'])} {what}"),
+    )
 
 
 def flow_figure(
@@ -104,18 +114,26 @@ def flow_figure(
     depth = layers(edges, victim)
     pos = positions(depth, held)
     shown = labelled(view, which, len(pos), key_accounts)
+    review = {a for a, h in held.items() if h["likely_innocent"]} if which == "ours" else set()
+
+    def edge_colour(a: str, b: str) -> str:
+        if a == victim:
+            return RED
+        return YELLOW if b in review else (ORANGE if b in held else GREY)
+
     fig = go.Figure()
-    for a, b, amount in edges:
+    for a, b, amount, sent in edges:
         if a not in pos or b not in pos:
             continue
-        colour = RED if a == victim else (ORANGE if b in held else GREY)
+        colour = edge_colour(a, b)
         (x0, y0), (x1, y1) = pos[a], pos[b]
+        label = edge_label(amount, sent)
         fig.add_trace(go.Scatter(x=[x0, x1], y=[y0, y1], mode="lines", hoverinfo="text",
-                                 text=f"{display.acc(a)} → {display.acc(b)}: {inr(amount)}",
+                                 text=f"{display.short(a)} → {display.short(b)}: {label}",
                                  line={"color": colour, "width": 3 if colour != GREY else 1},
                                  showlegend=False))  # fmt: skip
         if colour != GREY and amount > 0 and b in shown and (a == victim or len(pos) <= SMALL):
-            fig.add_annotation(x=(x0 + x1) / 2, y=(y0 + y1) / 2, text=inr(amount),
+            fig.add_annotation(x=(x0 + x1) / 2, y=(y0 + y1) / 2, text=label,
                                showarrow=False, font={"size": 10, "color": colour}, yshift=-11,
                                bgcolor="rgba(255,255,255,0.75)")  # fmt: skip
     names = list(pos)
@@ -126,14 +144,16 @@ def flow_figure(
         text=[s[1] for s in styles], textposition="top center", textfont={"size": 10},
         hovertext=[s[2] for s in styles], hoverinfo="text", showlegend=False,
     ))  # fmt: skip
+    innocent = "innocent: sent to review" if which == "ours" else "innocent account held"
     legend = [("victim payment", RED, "lines"), ("money to a held account", ORANGE, "lines"),
-              ("held account", ORANGE, "markers"), ("innocent account held", YELLOW, "markers"),
+              ("money to an account sent to review", YELLOW, "lines"),
+              ("held account", ORANGE, "markers"), (innocent, YELLOW, "markers"),
               ("not held", GREY, "markers")]  # fmt: skip
     node_colours = {s[0] for s in styles}
-    edge_colours = {RED if a == victim else (ORANGE if b in held else GREY) for a, b, _ in edges}
+    edge_colours = {edge_colour(a, b) for a, b, _, _ in edges}
     present = {"victim payment": True, "money to a held account": ORANGE in edge_colours,
-               "held account": ORANGE in node_colours,
-               "innocent account held": YELLOW in node_colours,
+               "money to an account sent to review": YELLOW in edge_colours,
+               "held account": ORANGE in node_colours, innocent: YELLOW in node_colours,
                "not held": GREY in node_colours}  # fmt: skip
     for name, colour, mode in [x for x in legend if present[x[0]]]:  # only what is drawn
         fig.add_trace(go.Scatter(x=[None], y=[None], mode=mode, name=name,

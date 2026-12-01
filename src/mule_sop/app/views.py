@@ -17,6 +17,7 @@ from mule_sop.app.data import (
     Bundle,
     BundleMissing,
     Display,
+    check_reason,
     cite_html,
     deadline_status,
     drafted_label,
@@ -27,6 +28,7 @@ from mule_sop.app.data import (
     safe_source,
     str_cases,
     str_files,
+    tidy_citations,
     totals,
 )
 from mule_sop.app.graph import flow_figure
@@ -223,8 +225,10 @@ def queue_page() -> None:
     b = get_bundle()
     st.header("Case queue")
     now = as_of()
+    flow = st.radio("Flow", ["all", "bank", "police"], horizontal=True, key="queue-flow")
     rows = []
-    for c in sorted(b.cases, key=lambda c: -(c["score"] or 0)):
+    cases = [c for c in b.cases if flow == "all" or c["flow"] == flow]
+    for c in sorted(cases, key=lambda c: (c["flow"] != "bank", -(c["score"] or 0))):
         src = c["sources"][0] if c["sources"] else {}
         innocent = any(
             "likely innocent" in r.lower() for s in c["sources"] for r in s.get("reasons", [])
@@ -232,24 +236,37 @@ def queue_page() -> None:
         rows.append({
             "case": c["case_id"], "flow": c["flow"], "state": c["state"],
             "intake score": round(c["score"] or 0.0, 2),
-            EXTERNAL_SCORE: f"{c['score']:.2f}" if c["flow"] == "bank" else "",
+            "external score (simulated)": f"{c['score']:.2f}" if c["flow"] == "bank" else "",
             "top reason": (src.get("reasons") or ["—"])[0],
-            "account age (days)": c["account_age_days"],
+            "age (days)": c["account_age_days"],
             "suggested hold": inr(sum(s.get("amount", 0.0) for s in c["sources"])),
             "next deadline": next_deadline(c, now),
             "likely innocent": innocent,
         })  # fmt: skip
+    if not rows:
+        st.info("No cases in this flow.")
+        return
     frame = pd.DataFrame(rows)
-    notes = [f"{len(rows)} cases · clocks as of {now:%d %b %Y} (sidebar day slider)."]
+    notes = [f"{len(rows)} cases, bank flow first · clocks as of {now:%d %b %Y} (sidebar)."]
     if frame["intake score"].nunique() <= 1:
         frame = frame.drop(columns="intake score")
     else:
         notes.append("Intake score = trace confidence (police) or detection score (bank).")
-    notes.append(f"{EXTERNAL_SCORE}: shown for bank-flow cases; police-flow cases start "
-                 "from a complaint, not a score.")  # fmt: skip
+    notes.append(f"External score = {EXTERNAL_SCORE}; bank flow only (police cases start "
+                 "from a complaint).")  # fmt: skip
     st.caption(" ".join(notes))
-    config = {"top reason": st.column_config.TextColumn(
-        "top reason", width="large", help="Full reasons on Case detail")}  # fmt: skip
+    col = st.column_config
+    config = {
+        "case": col.TextColumn(width="small"), "flow": col.TextColumn(width="small"),
+        "state": col.TextColumn(width="medium"),
+        "intake score": col.NumberColumn(width="small", format="%.2f"),
+        "external score (simulated)": col.TextColumn(width="small", help=EXTERNAL_SCORE),
+        "top reason": col.TextColumn(width="large", help="Full reasons on Case detail"),
+        "age (days)": col.NumberColumn(width="small"),
+        "suggested hold": col.TextColumn(width="small"),
+        "next deadline": col.TextColumn(width="medium"),
+        "likely innocent": col.TextColumn(width="small"),
+    }  # fmt: skip
     table(frame, column_config=config, row_height=56)
 
 
@@ -318,13 +335,13 @@ def timeline_page() -> None:
                                  or str(b.meta["start"]))  # fmt: skip
     channel: Literal["sms", "letter"] = "sms" if c["digital_contact"] else "letter"
     with st.expander(f"Notice ({channel}) sent {when(c['times'].get('notice'))}", expanded=True):
-        n = render_notice(channel, bank, c["case_id"], c["account_id"],
+        n = render_notice(channel, bank, c["case_id"], d().acc(c["account_id"]),
                           sum(x["amount"] for x in c["lines"]),
                           ["activity linked to a reported fraud"], due)  # fmt: skip
         notice_card(n.body, channel)
     for r in c["reminders"]:
         with st.expander(f"Reminder, window day {r['day']}, sent {when(r['at'])}"):
-            reminder = render_reminder(channel, bank, c["case_id"], c["account_id"], due)
+            reminder = render_reminder(channel, bank, c["case_id"], d().acc(c["account_id"]), due)
             notice_card(reminder.body, channel)
     st.subheader("Escalations and release-risk alerts")
     up_to_now(pd.DataFrame([{"raised": when(a["at"]), "at": a["at"], "alert": a["name"],
@@ -394,46 +411,64 @@ def notice_card(body: str, channel: str) -> None:
 
 
 def comparison(b: Bundle, request_id: str, moment: str, key: str) -> None:
-    """Ours vs naive for one police request, side by side, with a generated headline."""
+    """Ours vs naive for one police request, side by side, with a generated headline. Ours
+    sends likely-innocent proposals to review (not held); naive has no review step."""
     view = b.request(request_id)[moment]
     reported = float(b.request(request_id)["reported_amount"]) or 1.0
-    ours, naive = totals(view["ours"]), totals(view["naive"])
+    ours, naive = totals(view["ours"], review_step=True), totals(view["naive"], review_step=False)
     days = int(b.meta["demo"]["late_days"]) if moment == "late" else 0
     if moment == "late":
         st.markdown(f"#### {late_headline(ours, naive, days)}")
     st.caption(f"Traced at {when(view['until'])}. Innocent = not a mule in the simulation's "
                "truth (known only because the data is synthetic).")  # fmt: skip
     cols = st.columns(2)
-    sides = [(cols[0], "ours", "Ours: proportional", ours),
-             (cols[1], "naive", "Naive: full amount wherever reached", naive)]  # fmt: skip
-    for col, which, title, t in sides:
-        holds = view[which]
-        with col:
-            st.subheader(title)
-            a, b2, c3 = st.columns(3)
-            with a:
-                if which == "ours":
-                    card("Innocent accounts", f"{t['innocent_accounts']:.0f}",
-                         f"{t['innocent_flagged']:.0f} flagged for review before "
-                         "any hold")  # fmt: skip
-                else:
-                    card("Innocent accounts", f"{t['innocent_accounts']:.0f}",
-                         f"{t['innocent_accounts']:.0f} frozen — no review step")  # fmt: skip
-            with b2:
-                card("Innocent ₹ frozen", inr(t["innocent_inr"]),
-                     f"of {inr(t['total_inr'])} on {t['accounts']:.0f} accounts")  # fmt: skip
-            with c3:
-                card("Total held vs reported", f"{inr(t['total_inr'])} = "
-                     f"{t['total_inr'] / reported:.1f}×",
-                     f"reported {inr(reported)}; on {t['accounts']:.0f} accounts")  # fmt: skip
-            frame = pd.DataFrame([{"account": h["account_id"], "hold": inr(h["amount"]),
-                                   "innocent (truth)": h["innocent"]}
-                                  | ({"sent to review": h["likely_innocent"]} if which == "ours"
-                                     else {}) for h in holds])  # fmt: skip
-            table(frame if len(frame) else pd.DataFrame({"account": ["none"]}))
+    with cols[0]:
+        st.subheader("Ours: proportional")
+        a, b2, c3 = st.columns(3)
+        with a:
+            card("Innocent accounts", f"{ours['innocent_accounts']:.0f}",
+                 f"{ours['innocent_flagged']:.0f} sent to review, "
+                 f"{ours['innocent_held']:.0f} held")  # fmt: skip
+        with b2:
+            extra = (f"; {inr(ours['innocent_held_inr'])} held" if ours["innocent_held_inr"]
+                     else "")  # fmt: skip
+            card("Innocent ₹ sent to review", inr(ours["innocent_review_inr"]), "not held" + extra)
+        with c3:
+            card("Total held vs reported",
+                 f"{inr(ours['held_inr'])} = {ours['held_inr'] / reported:.1f}×",
+                 f"reported {inr(reported)}; {inr(ours['review_inr'])} more sent to "
+                 "review")  # fmt: skip
+        trace_table(view["ours"], review_step=True)
+    with cols[1]:
+        st.subheader("Naive: full amount wherever reached")
+        a, b2, c3 = st.columns(3)
+        with a:
+            card("Innocent accounts", f"{naive['innocent_accounts']:.0f}",
+                 f"{naive['innocent_accounts']:.0f} frozen — no review step")  # fmt: skip
+        with b2:
+            card("Innocent ₹ frozen", inr(naive["innocent_inr"]),
+                 f"of {inr(naive['total_inr'])} on {naive['accounts']:.0f} accounts")  # fmt: skip
+        with c3:
+            card("Total held vs reported",
+                 f"{inr(naive['held_inr'])} = {naive['held_inr'] / reported:.1f}×",
+                 f"reported {inr(reported)}; on {naive['accounts']:.0f} accounts")  # fmt: skip
+        trace_table(view["naive"], review_step=False)
     for which, title in (("ours", "Ours: proportional"), ("naive", "Naive tracing")):
         st.markdown(f"**{title}: where the money went and what is held**")
         show_graph(view, which, key=f"{key}-{which}")
+
+
+def trace_table(holds: list[dict[str, Any]], review_step: bool) -> None:
+    """Innocent and review rows first, then by amount."""
+    rows = sorted(holds, key=lambda h: (not h["innocent"],
+                                        not (review_step and h["likely_innocent"]),
+                                        -h["amount"]))  # fmt: skip
+    frame = pd.DataFrame([{
+        "account": h["account_id"], "amount": inr(h["amount"]),
+        "outcome": "sent to review (not held)" if review_step and h["likely_innocent"] else "held",
+        "innocent (truth)": h["innocent"],
+    } for h in rows])  # fmt: skip
+    table(frame if len(frame) else pd.DataFrame({"account": ["none"]}))
 
 
 def police_page() -> None:
@@ -485,9 +520,9 @@ def show_str(cid: str) -> None:
             md(f"- {f}")
     st.markdown("**Grounds of suspicion**")
     for chk in dr["checks"]:
-        sentence = cite_html(d().text(chk["sentence"]), facts)
+        sentence = cite_html(tidy_citations(d().text(chk["sentence"])), facts)
         if chk["problems"]:
-            why = d().text("; ".join(chk["problems"]))
+            why = d().text("; ".join(check_reason(x) for x in chk["problems"]))
             st.markdown(f'<div style="background:{REVIEW};padding:6px 10px;border-radius:6px;'
                         f'margin:4px 0;">{sentence}<br><small><b>CHECK:</b> {why}</small></div>',
                         unsafe_allow_html=True)  # fmt: skip
@@ -671,12 +706,15 @@ def timeline_brief(c: dict[str, Any], notice: bool) -> None:
     if notice:
         due = datetime.fromisoformat(c["deadlines"].get("explanation") or c["times"]["hold"])
         channel: Literal["sms", "letter"] = "sms" if c["digital_contact"] else "letter"
-        n = render_notice(channel, demo_bank(), c["case_id"], c["account_id"],
+        n = render_notice(channel, demo_bank(), c["case_id"], d().acc(c["account_id"]),
                           sum(x["amount"] for x in c["lines"]),
                           ["activity linked to a reported fraud"], due)  # fmt: skip
         notice_card(n.body, channel)
         return
-    table(pd.DataFrame([{"deadline": k, "due": when(v), "missed": k in c["missed"]}
-                        for k, v in c["deadlines"].items()]))  # fmt: skip
+    now = as_of()
+    st.caption(f"Status as of {now:%d %b %Y} (sidebar day slider).")
+    table(pd.DataFrame([{"deadline": k, "due": when(v), "status": deadline_status(c, k, v, now)}
+                        for k, v in sorted(c["deadlines"].items(), key=lambda kv: kv[1] or "")
+                        if v]))  # fmt: skip
     table(pd.DataFrame([{"when": when(h["at"]), "from": h["from"], "to": h["to"]}
                         for h in c["history"]]))  # fmt: skip

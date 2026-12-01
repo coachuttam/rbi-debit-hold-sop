@@ -129,9 +129,11 @@ def test_str_files_and_totals(out: Path) -> None:
     files = str_files(out, "CASE000001")
     assert files is not None and files["referral_md"] == "# Referral"
     assert str_files(out, "CASE000999") is None
-    t = totals(LATE_OK["ours"] + LATE_OK["naive"])
-    assert t == {"accounts": 3.0, "innocent_accounts": 3.0, "innocent_flagged": 1.0,
-                 "innocent_inr": 23.0, "total_inr": 23.0}  # fmt: skip
+    ours = totals(LATE_OK["ours"])  # M2: innocent, flagged -> sent to review, not held
+    assert ours["innocent_flagged"] == 1 and ours["innocent_held"] == 0
+    assert ours["held_inr"] == 0 and ours["review_inr"] == 5.0
+    naive = totals(LATE_OK["naive"], review_step=False)  # no review step: all held
+    assert naive["innocent_flagged"] == 0 and naive["held_inr"] == 18.0
 
 
 def test_demo_picks_by_rule(out: Path) -> None:
@@ -209,14 +211,16 @@ def test_display_ids_hide_labels_but_keep_victims_and_shops() -> None:
 def test_late_headline_is_generated_from_the_totals() -> None:
     from mule_sop.app.data import late_headline
 
-    ours = {"accounts": 13.0, "innocent_accounts": 3.0, "innocent_flagged": 3.0,
-            "innocent_inr": 577.0, "total_inr": 45_064.0}  # fmt: skip
-    naive = {"accounts": 26.0, "innocent_accounts": 16.0, "innocent_flagged": 0.0,
-             "innocent_inr": 728_493.0, "total_inr": 1_155_899.0}  # fmt: skip
+    ours = totals([hold("M", 44_387.0, False, False), hold("S1", 300.0, True, True),
+                   hold("S2", 377.0, True, True)])  # fmt: skip
+    naive = totals([hold(f"S{i}", 45_531.0, True, False) for i in range(16)], review_step=False)
     text = late_headline(ours, naive, 7)
     assert text.startswith("7 days after the victim paid, naive tracing freezes ₹7.3L on 16")
-    assert "no review step" in text and "all 3 innocent accounts to review" in text
-    assert "no innocent account" in late_headline(ours | {"innocent_accounts": 0.0}, naive, 7)
+    assert "no review step" in text
+    assert "ours holds ₹44,387 and sends 2 innocent accounts (₹677) to review" in text
+    assert "held" not in text.split("ours")[1].replace("ours holds", "")  # review is not held
+    alone = totals([hold("M", 10.0, False, False)])
+    assert late_headline(alone, naive, 7).endswith("ours holds ₹10 and no innocent account.")
 
 
 def test_citations_show_their_fact_on_hover() -> None:
@@ -376,7 +380,9 @@ def test_queue_hides_a_constant_intake_score_and_shows_ticks(
     at = AppTest.from_function(queue_page_only, default_timeout=30).run()
     frame = at.dataframe[0].value
     assert "intake score" not in frame.columns  # one case: the score is constant
-    assert EXTERNAL_SCORE in frame.columns and frame[EXTERNAL_SCORE].iloc[0] == ""  # police flow
+    ext = "external score (simulated)"
+    assert ext in frame.columns and frame[ext].iloc[0] == ""  # police flow: no external score
+    assert any(EXTERNAL_SCORE in c.value for c in at.caption)  # full label stays on screen
     assert frame["likely innocent"].iloc[0] in ("✓", "—")
 
 
@@ -407,3 +413,84 @@ def test_reports_page_shows_no_raw_account_ids(out: Path, monkeypatch: pytest.Mo
     text = " ".join(m.value for m in at.markdown)
     assert not re.search(r"SIM-(MULE|BEN|LAYER)\d+", text)
     assert "ACC-0001" in text and "drafted at referral 12 Sep 2022" in text and "CHECK" in text
+
+
+def test_notice_account_suffix_matches_the_display_id() -> None:
+    from datetime import datetime
+
+    from mule_sop.app.data import Display
+    from mule_sop.reporting.notices import load_bank, render_notice
+
+    shown = Display({"SIM-BEN000051": "ACC-0228"}).acc("SIM-BEN000051")
+    body = render_notice("sms", load_bank(), "C1", shown, 10.0, ["x"], datetime(2022, 9, 9)).body
+    assert f"a/c XX{shown[-4:]} " in body and shown[-4:] == "0228"
+
+
+def test_str_text_tidying() -> None:
+    from mule_sop.app.data import check_reason, tidy_citations
+
+    assert tidy_citations("It involves a mule account [F03]. [F05]") == (
+        "It involves a mule account [F03, F05]."
+    )
+    assert tidy_citations("Paid [F05, F04].") == "Paid [F05, F04]."
+    assert (
+        check_reason("amount 30000.0 not in cited facts") == "amount ₹30,000.00 not in cited facts"
+    )
+
+
+def test_edge_and_shop_labels() -> None:
+    from mule_sop.app.data import Display
+    from mule_sop.app.graph import edge_label
+
+    assert edge_label(486.0, 16_197.66) == "₹486 traced (of ₹16,198 sent)"
+    assert edge_label(8_684.0, 8_684.0) == "₹8,684"
+    assert Display().short("SIM-SHOP000456") == "SHOP-0456"
+    assert Display({"SIM-BEN000051": "ACC-0228"}).short("SIM-BEN000051") == "ACC-0228"
+
+
+def test_ours_graph_never_calls_review_accounts_held() -> None:
+    from mule_sop.app.data import Display
+    from mule_sop.app.graph import flow_figure
+
+    fig = flow_figure(LATE_OK, "ours", Display())
+    nodes = next(x for x in fig.data if x.mode == "markers+text")
+    review = [h for h in nodes.hovertext if h.startswith("M2")]
+    assert review == ["M2: ₹5 to review (not held)"]
+    assert "innocent: sent to review" in {x.name for x in fig.data if x.name}
+
+
+def demo_step_page(step: int) -> None:
+    import streamlit as st
+
+    from mule_sop.app import views
+
+    st.session_state["demo_step"] = step
+    views.demo_page()
+
+
+def test_demo_clocks_show_status_not_missed(out: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from streamlit.testing.v1 import AppTest
+
+    from mule_sop.app import views
+
+    monkeypatch.setenv("OUTPUT_DIR", str(out))
+    views.bundle.clear()
+    at = AppTest.from_function(demo_step_page, args=(6,), default_timeout=30).run()
+    frame = at.dataframe[0].value
+    assert "status" in frame.columns and "missed" not in frame.columns
+
+
+def test_queue_flow_filter_and_bank_first(out: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from streamlit.testing.v1 import AppTest
+
+    from mule_sop.app import views
+
+    bank = json.loads(json.dumps(CASE)) | {"case_id": "CASE000002", "flow": "bank", "score": 0.4}
+    cases = json.loads((out / "app" / "cases.json").read_text()) + [bank]
+    (out / "app" / "cases.json").write_text(json.dumps(cases))
+    monkeypatch.setenv("OUTPUT_DIR", str(out))
+    views.bundle.clear()
+    at = AppTest.from_function(queue_page_only, default_timeout=30).run()
+    assert list(at.dataframe[0].value["flow"]) == ["bank", "police"]  # bank first
+    at.radio(key="queue-flow").set_value("police").run()
+    assert list(at.dataframe[0].value["flow"]) == ["police"]

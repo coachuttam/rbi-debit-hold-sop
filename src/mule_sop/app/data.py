@@ -20,6 +20,9 @@ EXTERNAL_SCORE = "External score (simulated — stands in for MuleHunter or simi
 DEMO_PHONE = "+91 00000 00000 (demo number)"  # replaces the bank config's phone placeholder
 MASKED = re.compile(r"\bSIM-(?!VIC|SHOP|REQ|TXN)[A-Z]+\d+\b")  # shown as ACC-nnnn
 CITATION = re.compile(r"\[(F\d+)\]")
+SHOP = re.compile(r"SIM-SHOP(\d+)")
+AMOUNT = re.compile(r"\bamount (\d+(?:\.\d+)?)\b")
+TRAILING_CITES = re.compile(r"\s*([.!?])((?:\s*\[F\d+(?:,\s*F\d+)*\])+)\s*$")
 CITATIONS = re.compile(r"\[(F\d+(?:,\s*F\d+)*)\]")  # [F05] or [F05, F04]
 REFERRAL_STATE = re.compile(r"state: [A-Z_]+; generated (\S+)")
 LIVE_LLM_WARNING = (
@@ -89,6 +92,11 @@ class Display:
         if account_id in self.ids:
             return self.ids[account_id]
         return "ACC-x" + hashlib.sha1(account_id.encode()).hexdigest()[:4]  # not in the bundle
+
+    def short(self, account_id: str) -> str:
+        """Graph labels: shops as SHOP-nnnn (display only); others as `acc`."""
+        m = SHOP.fullmatch(account_id)
+        return f"SHOP-{int(m.group(1)):04d}" if m else self.acc(account_id)
 
     def text(self, value: Any) -> Any:
         if not isinstance(value, str):
@@ -226,37 +234,52 @@ def str_cases(output_dir: Path) -> list[str]:
     return sorted(p.stem for p in (output_dir / "str" / "checkpoints").glob("CASE*.json"))
 
 
-def totals(holds: list[dict[str, Any]]) -> dict[str, float]:
-    """Accounts, innocent accounts (and flagged for review), innocent ₹ and total ₹ frozen."""
+def totals(holds: list[dict[str, Any]], review_step: bool = True) -> dict[str, float]:
+    """Proposals split into held and sent to review (ours), or all held (naive: no review).
+
+    A proposal flagged likely innocent goes to review before any hold, so it is not held.
+    """
+    flagged = [h for h in holds if review_step and h["likely_innocent"]]
+    held = [h for h in holds if h not in flagged]
     innocent = [h for h in holds if h["innocent"]]
     return {
         "accounts": float(len(holds)),
+        "accounts_held": float(len(held)),
         "innocent_accounts": float(len(innocent)),
-        "innocent_flagged": float(sum(h["likely_innocent"] for h in innocent)),
+        "innocent_flagged": float(sum(h in flagged for h in innocent)),
+        "innocent_held": float(sum(h in held for h in innocent)),
         "innocent_inr": float(sum(h["amount"] for h in innocent)),
+        "innocent_review_inr": float(sum(h["amount"] for h in innocent if h in flagged)),
+        "innocent_held_inr": float(sum(h["amount"] for h in innocent if h in held)),
         "total_inr": float(sum(h["amount"] for h in holds)),
+        "held_inr": float(sum(h["amount"] for h in held)),
+        "review_inr": float(sum(h["amount"] for h in flagged)),
     }
 
 
 def late_headline(ours: dict[str, float], naive: dict[str, float], days: int) -> str:
-    """Demo 9's one-sentence contrast, generated from the totals."""
+    """Demo 9's one-sentence contrast, generated from the totals (ours with its review step,
+    naive without one)."""
     from mule_sop.tracing.hold import inr
 
-    n_inn, o_inn = int(naive["innocent_accounts"]), int(ours["innocent_accounts"])
+    n_inn = int(naive["innocent_accounts"])
     naive_part = (
         f"{days} days after the victim paid, naive tracing freezes "
         f"{inr(naive['innocent_inr'])} on {n_inn} innocent account{'s' * (n_inn != 1)} "
         "with no review step"
     )
-    if o_inn == 0:
-        ours_part = f"ours holds {inr(ours['total_inr'])} and no innocent account"
-    else:
-        sent = int(ours["innocent_flagged"])
-        who = f"all {o_inn}" if sent == o_inn else f"{sent} of {o_inn}"
-        ours_part = (
-            f"ours proposes {inr(ours['total_inr'])} on {int(ours['accounts'])} accounts and "
-            f"sends {who} innocent account{'s' * (o_inn != 1)} to review before any hold"
+    sent, kept = int(ours["innocent_flagged"]), int(ours["innocent_held"])
+    ours_part = f"ours holds {inr(ours['held_inr'])}"
+    if sent:
+        ours_part += (f" and sends {sent} innocent account{'s' * (sent != 1)} "
+                      f"({inr(ours['innocent_review_inr'])}) to review instead of holding "
+                      f"{'them' if sent != 1 else 'it'}")  # fmt: skip
+    if kept:
+        ours_part += (
+            f"; {kept} innocent account{'s' * (kept != 1)} held ({inr(ours['innocent_held_inr'])})"
         )
+    elif not sent:
+        ours_part += " and no innocent account"
     return f"{naive_part}; {ours_part}."
 
 
@@ -337,3 +360,23 @@ def deadline_status(case: dict[str, Any], key: str, due: str, now: Any) -> str:
     if closed and pd.Timestamp(closed) <= now:
         return f"not needed (case closed {_day(closed)})"
     return "lapsed"
+
+
+def check_reason(problem: str) -> str:
+    """A CHECK reason for display: amounts as ₹ (the text is otherwise unchanged)."""
+    return AMOUNT.sub(lambda m: f"amount ₹{float(m.group(1)):,.2f}", problem)
+
+
+def tidy_citations(sentence: str) -> str:
+    """Citations after the sentence's final full stop move inside it, merged into one
+    bracket: 'a mule [F03]. [F05]' -> 'a mule [F03, F05].' (display only)."""
+    m = TRAILING_CITES.search(sentence)
+    if not m:
+        return sentence
+    ids = re.findall(r"F\d+", m.group(2))
+    head = sentence[: m.start()].rstrip()
+    before = re.search(r"\[(F\d+(?:,\s*F\d+)*)\]$", head)
+    if before:  # merge with a citation already at the end of the sentence
+        ids = re.findall(r"F\d+", before.group(1)) + ids
+        head = head[: before.start()].rstrip()
+    return f"{head} [{', '.join(dict.fromkeys(ids))}]{m.group(1)}"

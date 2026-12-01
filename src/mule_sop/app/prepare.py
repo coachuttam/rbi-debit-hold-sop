@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
+import numpy as np
 import pandas as pd
 
 from mule_sop.app.data import MASKED
@@ -36,6 +37,20 @@ def _edge(ledger: Ledger, row: int) -> dict[str, Any]:
     return {"txn_id": str(ledger.txn_ids[row]), "src": str(ledger.src[row]),
             "dst": str(ledger.dst[row]), "amount": float(ledger.amount[row]),
             "ts": _iso(int(ledger.ts[row]))}  # fmt: skip
+
+
+def sent(ledger: Ledger, a: str, b: str, after: int, until: int) -> float:
+    """Everything a sent to b after the victim's payment, up to the trace time: the traced
+    money is part of it when other money was mixed in."""
+    total = 0.0
+    for r in ledger.rows_of.get(a, np.array([], dtype=int)):
+        if (
+            str(ledger.src[r]) == a
+            and str(ledger.dst[r]) == b
+            and after < int(ledger.ts[r]) <= until
+        ):
+            total += float(ledger.amount[r])
+    return total
 
 
 def _holds(holds: list[HoldProposal], labels: pd.Series) -> list[dict[str, Any]]:
@@ -66,9 +81,14 @@ def trace_request(
         "victim_edge": _edge(ledger, start),
         "ours": _holds(ours, labels),
         "ours_edges": [
-            {"src": a, "dst": b, "amount": float(traced_in.get(b, 0.0))}
+            {
+                "src": a,
+                "dst": b,
+                "amount": float(traced_in.get(b, 0.0)),
+                "sent": sent(ledger, a, b, int(ledger.ts[start]), int(until.value)),
+            }
             for a, b in sorted(ours_paths)
-        ],  # traced money that reached b
+        ],  # amount: traced money that reached b; sent: all a paid b in the window
         "naive": _holds(naive, labels),
         "naive_edges": [_edge(ledger, row) for _, row in reach.values()],
     }
