@@ -69,6 +69,8 @@ Copied from [docs/CLAIMS.md](docs/CLAIMS.md), which is generated from saved outp
 | STR drafts: every LLM sentence checked; injection payloads not obeyed | 85% drafts pass; 10 / 10 injection tests | 20 synthetic cases | `outputs/str/metrics.json` § llm, template, injections | no |
 | Detection, IBM track | fused recall 22.1 ± 11.5% at 0.5% | capped HI-Small sample, IBM laundering labels | `outputs/detection/report.md` § IBM-only track › Headline: median days from first credit to flag (0.5%); By budget | no |
 
+**Tracing trade-off (synthetic data):** proportional tracing captures ≈80% of the stolen money still in the system (79.8% ± 2.1%) against 100% for naive tracing, which is the price of holding far fewer innocent accounts. Condition: requests reach the bank 2-72 h after the payment; fresh seeds 100-109; depends on the simulator's assumptions. Source: `outputs/tracing/fresh_seeds/report.md` § Rules vs naive baseline (seeds 100-109).
+
 Full write-up: [docs/REPORT.md](docs/REPORT.md).
 
 ## Evaluation design
