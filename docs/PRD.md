@@ -109,4 +109,4 @@ Rules for all components: maker-checker approval; explanations on every flag; re
 - **GNN notebook:** its Colab downloads aren't pinned (micromamba "latest", repo at HEAD, unhashed wheels); see `notebooks/README.md`.
 - **Simulated ledger:** it ignores holds, so held money can still leave in the data. In production, core banking enforces the hold (DESIGN §3).
 
-Key items: build from the official RBI text, not summaries; avoid wrong holds; many Indian banks use other core systems (API integration); synthetic data realism; confirm the hold API of the core banking system (such as Kastle or iMAL) and any existing CFCFRMS integration.
+Key items: build from the official RBI text, not summaries; avoid wrong holds; Indian banks use different core systems (API integration); synthetic data realism; confirm the hold API of the core banking system and any existing CFCFRMS integration.

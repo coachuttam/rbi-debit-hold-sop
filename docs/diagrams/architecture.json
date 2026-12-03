@@ -61,7 +61,7 @@
    "id": "corebank",
    "type": "database",
    "label": "Core banking",
-   "sublabel": "such as Kastle or iMAL, via API; simulated",
+   "sublabel": "the bank's core system, via API; simulated",
    "tag": "planned API",
    "sources": [
     {
@@ -366,7 +366,7 @@
    "dot": "cyan",
    "title": "Inputs",
    "items": [
-    "Core banking is a simulated ledger here; a hold API for core banking such as Kastle or iMAL is planned, not built",
+    "Core banking is a simulated ledger here; a hold API for the bank's core banking system is planned, not built",
     "The external score slot is not connected: no score is supplied, so fusion and every result run without it"
    ]
   },

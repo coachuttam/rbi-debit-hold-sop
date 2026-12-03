@@ -15,7 +15,7 @@ Start with Demo mode in the sidebar and click Next through the 9 steps (about 5 
 
 The RBI's Know Your Customer Second Amendment Directions, 2026 (RBI/2026-27/311, DoR.AML.REC.No.263; effective 1 Jul 2027) turn a suspicious-account alert into a legal clock (clause 68). A hold needs a high degree of suspicion and higher-level approval, and mechanical account-level holds are to be avoided. The customer must be told and has 7 days from the hold to explain. With no response 7 days after the notice, the bank refers the case to the Jurisdictional Police Authority. A decision is due 7 days after an explanation. On day 31 after the referral, the hold is released only if no direction has arrived and enhanced due diligence is satisfactory; otherwise it continues under inoperative-account rules. Records are kept 5 years.
 
-Detection tools score accounts. This module runs the response: it turns a mule alert or a police request into a hold the bank can defend, without freezing innocent customers. It is designed as an add-on for AML platforms, reading from and placing holds through core banking such as Kastle or iMAL. Clause-by-clause mapping: [docs/REGULATORY.md](docs/REGULATORY.md).
+Detection tools score accounts. This module runs the response: it turns a mule alert or a police request into a hold the bank can defend, without freezing innocent customers. It is designed as an add-on for AML platforms, reading from and placing holds through the bank's core banking system. Clause-by-clause mapping: [docs/REGULATORY.md](docs/REGULATORY.md).
 
 ## Architecture
 
