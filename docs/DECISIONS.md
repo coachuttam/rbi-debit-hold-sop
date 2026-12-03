@@ -3,7 +3,7 @@
 Short records of design choices. Add one entry per decision: date, decision, why, consequences.
 
 ## ADR-001: New repo that imports existing work (30 Nov 2026; updated 30 Nov 2026)
-**Decision:** build in `amlock-mule-sop`; reuse `aml-pipeline` and `aml-gnn-transfer` without ever modifying them.
+**Decision:** build in `rbi-debit-hold-sop`; reuse `aml-pipeline` and `aml-gnn-transfer` without ever modifying them.
 - **aml-pipeline** has no `pyproject.toml`, so it is not pip-installed. `scripts/link_old_repos.sh` writes a `.pth` file into `.venv` that puts `~/aml-pipeline` on the path (Option A).
 - **Only `src/mule_sop/_compat/pipeline.py` may import `src.*`**; everything else imports from `_compat`. `tests/test_compat_boundary.py` enforces this.
 - **aml-gnn-transfer** is used from Colab only (`notebooks/gnn_mule_scores.ipynb`), never linked locally.
@@ -828,6 +828,10 @@ Mule accounts wrongly flagged likely innocent: 0.2–0.8 a seed.
 - The diagram edge from the slot to fusion is labelled "optional, not connected" (dashed; Archify has no dotted style).
 - No result in `docs/CLAIMS.md` or `docs/REPORT.md` contains an external component.
 - **Test:** `test_external_field_is_never_the_fused_score`.
+
+## ADR-054: Package renamed to rbi-debit-hold-sop; AML platforms named generically (3 Dec 2026)
+**Decision:** the distribution name matches the repo (`rbi-debit-hold-sop`; the import name stays `mule_sop`). Docs say "AML platforms" without naming a product. The referral packages, STR drafts and demo bundle were regenerated with `scripts/run_str_eval.sh` and `python -m mule_sop.app.demo_data`.
+- **Case set:** the current simulation refers a different first 20 cases than the 30 Nov STR run, so 10 case files were replaced. The demo pick moved from CASE000016 to CASE000008 (same rules, ADR-047); the late request stays SIM-REQ000059.
 
 ## Pending
 - Tracing: holds merged across complaints (done, ADR-046); the likely-innocent day rule can be met by a 72 h fan-in (ADR-038).

@@ -6,8 +6,8 @@
 
 - A payment of ₹7,225.66 was made from account SIM-VIC000170 to SIM-MULE000011 via NEFT on 2022-09-01 [F04].
 - The account SIM-MULE000011, opened in 2019-09-18 by a homemaker with a declared income of ₹60,000.00, received this payment [F01].
-- No explanation was provided by the customer despite reminders [F08, F09, F10, F11].
-- The case is currently referred for further investigation [F12].
+- A debit hold of the same amount was placed on 2022-09-02, and no explanation was provided by the customer by the deadline [F05, F12].
+- The case is currently referred due to the lack of explanation and ongoing due diligence [F13].
 
 ## Facts (template, each sentence cites its fact)
 
@@ -18,8 +18,9 @@
 - A debit hold of ₹7,225.66 was placed on 2022-09-02 for SIM-REQ000004; its status is active. [F05]
 - The notice deadline was 2022-09-02. [F06]
 - The explanation deadline was 2022-09-09. [F07]
-- The customer was notified and asked to explain on 2022-09-02. [F08]
-- A reminder was sent to the customer on 2022-09-06. [F09]
-- A reminder was sent to the customer on 2022-09-08. [F10]
-- No explanation was received from the customer in time. [F11]
-- Enhanced due diligence is not complete; the case status is REFERRED. [F12]
+- The no response referral deadline was 2022-09-09. [F08]
+- The customer was notified and asked to explain on 2022-09-02. [F09]
+- A reminder was sent to the customer on 2022-09-06. [F10]
+- A reminder was sent to the customer on 2022-09-08. [F11]
+- No explanation was received from the customer in time. [F12]
+- Enhanced due diligence is not complete; the case status is REFERRED. [F13]

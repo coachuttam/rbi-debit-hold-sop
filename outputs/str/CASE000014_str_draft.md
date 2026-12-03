@@ -5,8 +5,9 @@
 ## Grounds of suspicion (written by LLM aml-student-typology2; check every sentence)
 
 - Two separate UPI payments of ₹12,289.40 and ₹41,635.19 were made to account SIM-MULE000228 from accounts SIM-VIC003788 and SIM-VIC003785 respectively on 2022-09-03 and 2022-09-04 [F06, F07].
-- A debit hold of ₹12,289.40 was placed on 2022-09-04 for SIM-REQ000100, and another of ₹921.21 for SIM-REQ000098 on 2022-09-06 [F08, F09].
-- The customer was notified and asked to explain the transactions on 2022-09-04, but no explanation was received by the deadline [F12, F15].
+- A debit hold of ₹12,289.40 was placed on 2022-09-04 for SIM-REQ000100, and another of ₹921.21 for SIM-REQ000098 on 2022-09-06, both still active [F08, F09].
+- The customer was notified and asked to explain on 2022-09-04, but no explanation was received by the deadline [F13, F16].
+- The case is currently referred due to the lack of customer response [F17].
 
 ## Facts (template, each sentence cites its fact)
 
@@ -21,8 +22,9 @@
 - A debit hold of ₹921.21 was placed on 2022-09-06 for SIM-REQ000098; its status is active. [F09]
 - The notice deadline was 2022-09-04. [F10]
 - The explanation deadline was 2022-09-11. [F11]
-- The customer was notified and asked to explain on 2022-09-04. [F12]
-- A reminder was sent to the customer on 2022-09-08. [F13]
-- A reminder was sent to the customer on 2022-09-10. [F14]
-- No explanation was received from the customer in time. [F15]
-- Enhanced due diligence is not complete; the case status is REFERRED. [F16]
+- The no response referral deadline was 2022-09-11. [F12]
+- The customer was notified and asked to explain on 2022-09-04. [F13]
+- A reminder was sent to the customer on 2022-09-08. [F14]
+- A reminder was sent to the customer on 2022-09-10. [F15]
+- No explanation was received from the customer in time. [F16]
+- Enhanced due diligence is not complete; the case status is REFERRED. [F17]

@@ -42,9 +42,9 @@
 - **Results** (`outputs/str/metrics.json` § llm, template, injections):
   - **Checks:** 85% of 20 hybrid drafts pass every check
     (template-only: 100%).
-  - **Flagged sentences:** 4% of the grounds sentences are flagged; 100%
+  - **Flagged sentences:** 5% of the grounds sentences are flagged; 100%
     are cited; 100% pass `check_note`.
   - **Prompt injection:** 10 / 10 tests passed.
-  - **Speed:** median 29 s a draft on the 8 GB laptop.
+  - **Speed:** median 30 s a draft on the 8 GB laptop.
 - **Use:** a draft for an analyst to edit. Flagged sentences are highlighted. Never filed
   without human review. The STR format is not aligned with FIU-IND.

@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "amlock-mule-sop"
+name = "rbi-debit-hold-sop"
 version = "1.0.3"
 description = "Mule account SOP module: detection, fund tracing, hold workflow (synthetic data only)"
 requires-python = ">=3.11"

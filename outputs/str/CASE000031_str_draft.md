@@ -4,10 +4,10 @@
 
 ## Grounds of suspicion (written by LLM aml-student-typology2; check every sentence)
 
-- A payment of ₹48,996.38 was made from account SIM-VIC002764 to SIM-MULE000167 on 2022-09-04 [F04].
-- The payment was followed by a debit hold of the same amount on 2022-09-05 [F05].
-- The customer provided an explanation on 2022-09-06, stating that friends had sent money which they asked to be passed on [F10].
-- The case is currently referred and enhanced due diligence is incomplete [F11].
+- A payment of ₹48,996.38 was made from account SIM-VIC002764 to SIM-MULE000167 via NEFT on 2022-09-04 [F04].
+- The payment triggered a police complaint and a debit hold of the same amount was placed on 2022-09-05 [F05].
+- The customer provided an explanation on 2022-09-06, stating that friends had sent money which they asked to be passed on [F11].
+- The case is currently referred and enhanced due diligence is incomplete [F12].
 
 ## Facts (template, each sentence cites its fact)
 
@@ -18,7 +18,8 @@
 - A debit hold of ₹48,996.38 was placed on 2022-09-05 for SIM-REQ000069; its status is active. [F05]
 - The notice deadline was 2022-09-05. [F06]
 - The explanation deadline was 2022-09-12. [F07]
-- The decision deadline was 2022-09-13. [F08]
-- The customer was notified and asked to explain on 2022-09-05. [F09]
-- The customer gave an explanation on 2022-09-06. [F10]
-- Enhanced due diligence is not complete; the case status is REFERRED. [F11]
+- The no response referral deadline was 2022-09-12. [F08]
+- The decision deadline was 2022-09-13. [F09]
+- The customer was notified and asked to explain on 2022-09-05. [F10]
+- The customer gave an explanation on 2022-09-06. [F11]
+- Enhanced due diligence is not complete; the case status is REFERRED. [F12]

@@ -18,7 +18,7 @@ Clause-by-clause mapping: `docs/REGULATORY.md`.
 
 ## 2. What was built
 
-An add-on module for AML platforms (such as AMLOCK), run end to end on a laptop:
+An add-on module for AML platforms, run end to end on a laptop:
 - **A, B:** detection (LightGBM behaviour model, logistic-regression fusion, profile check).
 - **C:** fund tracing (proportional rule) and a hold calculator with a likely-innocent
   review flag.
@@ -99,10 +99,10 @@ Synthetic data; each claim holds over every level tested here, one assumption va
 **STR drafts** (`outputs/str/metrics.json` § llm, template, injections):
 - **Volume:** 20 cases on the local model `aml-student-typology2`.
 - **Checks:** 85% of the hybrid drafts pass every sentence check plus aml-pipeline's
-  `check_note` (template-only: 100%). 4% of the LLM grounds
+  `check_note` (template-only: 100%). 5% of the LLM grounds
   sentences are flagged for the analyst; 100% cite a fact.
 - **Prompt injection:** 10 / 10 tests passed.
-- **Speed:** a median draft takes 29 s.
+- **Speed:** a median draft takes 30 s.
 
 ## 5. Negative results
 

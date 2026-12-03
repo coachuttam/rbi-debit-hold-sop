@@ -76,10 +76,10 @@ Complaints in receipt order; each account's lines are summed and capped at its b
 
 ## Example proposals (proportional, seed 100, one request)
 
-- `ACC-0201` hold ₹3,898: ₹3,898 of the ₹1.7L balance traced from complaint SIM-REQ000127 via 2 hops; confidence 0.85. Path: ACC-0423 -> ACC-0201.
-- `ACC-0549` hold ₹2,751: ₹2,751 of the ₹1.2L balance traced from complaint SIM-REQ000127 via 2 hops; confidence 0.85. Path: ACC-0423 -> ACC-0549.
-- `ACC-0016` hold ₹879: ₹879 of the ₹39,410 balance traced from complaint SIM-REQ000127 via 2 hops; confidence 0.85. Path: ACC-0423 -> ACC-0016.
-- `ACC-0423` hold ₹29: ₹29 of the ₹1,268 balance traced from complaint SIM-REQ000127 via 1 hop; confidence 1.00. Path: ACC-0423.
+- `ACC-0199` hold ₹3,898: ₹3,898 of the ₹1.7L balance traced from complaint SIM-REQ000127 via 2 hops; confidence 0.85. Path: ACC-0632 -> ACC-0199.
+- `ACC-0548` hold ₹2,751: ₹2,751 of the ₹1.2L balance traced from complaint SIM-REQ000127 via 2 hops; confidence 0.85. Path: ACC-0632 -> ACC-0548.
+- `ACC-0055` hold ₹879: ₹879 of the ₹39,410 balance traced from complaint SIM-REQ000127 via 2 hops; confidence 0.85. Path: ACC-0632 -> ACC-0055.
+- `ACC-0632` hold ₹29: ₹29 of the ₹1,268 balance traced from complaint SIM-REQ000127 via 1 hop; confidence 1.00. Path: ACC-0632.
 
 ## Runs
 

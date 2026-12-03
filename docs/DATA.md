@@ -27,7 +27,7 @@ MyDrive/aml-gnn-transfer/              Project 4's folder (read only from this r
 MyDrive/aml_gnn_scores/                GNN scorer scripts
   gnn_export_hi_small.py               copy of notebooks/vendor/ (ADR-044)
   gnn_export.py, gnn_scores.parquet    older export, kept as is
-MyDrive/amlock-mule-sop/outputs/
+MyDrive/rbi-debit-hold-sop/outputs/
   gnn/edge_scores.parquet              stock export (model check only)
   gnn/edge_scores_asof.parquet         test-period scores per score date (ADR-044)
   gnn/account_scores_asof.parquet      account scores per score date (ADR-044)

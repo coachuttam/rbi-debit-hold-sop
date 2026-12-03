@@ -4,9 +4,9 @@
 
 ## Grounds of suspicion (written by LLM aml-student-typology2; check every sentence)
 
-- Account SIM-BEN000051 received a payment of ₹16,197.66 from SIM-MULE000136 shortly after SIM-VIC002230 paid ₹8,684.12 to SIM-MULE000136 [F05, F04].
-- **[CHECK: amount 30000.0 not in cited facts]** The customer, a student with a declared annual income of ₹30,000.00, did not provide an explanation for the funds received [F09, F12].
-- The transaction flow indicates a rapid movement of funds from one account to another, involving a mule account [F03]. [F05]
+- The customer's account received a payment of ₹16,197.66 from SIM-MULE000136 shortly after receiving ₹8,684.12 from SIM-VIC002230 [F05, F04].
+- The customer was notified and asked to explain the transactions but did not provide any explanation by the deadline [F10, F13].
+- The case is currently referred for further investigation [F14].
 
 ## Facts (template, each sentence cites its fact)
 
@@ -18,8 +18,9 @@
 - A debit hold of ₹485.82 was placed on 2022-09-04 for SIM-REQ000055; its status is active. [F06]
 - The notice deadline was 2022-09-04. [F07]
 - The explanation deadline was 2022-09-11. [F08]
-- The customer was notified and asked to explain on 2022-09-04. [F09]
-- A reminder was sent to the customer on 2022-09-08. [F10]
-- A reminder was sent to the customer on 2022-09-10. [F11]
-- No explanation was received from the customer in time. [F12]
-- Enhanced due diligence is not complete; the case status is REFERRED. [F13]
+- The no response referral deadline was 2022-09-11. [F09]
+- The customer was notified and asked to explain on 2022-09-04. [F10]
+- A reminder was sent to the customer on 2022-09-08. [F11]
+- A reminder was sent to the customer on 2022-09-10. [F12]
+- No explanation was received from the customer in time. [F13]
+- Enhanced due diligence is not complete; the case status is REFERRED. [F14]

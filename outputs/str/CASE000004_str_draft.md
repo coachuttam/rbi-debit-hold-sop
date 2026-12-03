@@ -5,8 +5,10 @@
 ## Grounds of suspicion (written by LLM aml-student-typology2; check every sentence)
 
 - A payment of ₹10,120.19 was made from account SIM-VIC002285 to SIM-MULE000139 via NEFT on 2022-09-01 [F04].
-- The account SIM-MULE000139 was opened as a savings account by a salaried individual with a declared annual income of ₹300,000.00 [F01].
-- A debit hold of the same amount was placed on 2022-09-02, and no explanation was provided by the customer by the deadline [F05, F11].
+- The account SIM-MULE000139, opened by a salaried individual with declared income ₹300,000.00, received this payment [F01].
+- The payment triggered a police complaint and a debit hold of the same amount was placed on 2022-09-02 [F05].
+- Despite notifications and reminders, no explanation was provided by the customer by the deadline [F12].
+- The case remains REFERRED due to the lack of explanation and ongoing due diligence [F13].
 
 ## Facts (template, each sentence cites its fact)
 
@@ -17,8 +19,9 @@
 - A debit hold of ₹10,120.19 was placed on 2022-09-02 for SIM-REQ000053; its status is active. [F05]
 - The notice deadline was 2022-09-03. [F06]
 - The explanation deadline was 2022-09-09. [F07]
-- The customer was notified and asked to explain on 2022-09-02. [F08]
-- A reminder was sent to the customer on 2022-09-06. [F09]
-- A reminder was sent to the customer on 2022-09-08. [F10]
-- No explanation was received from the customer in time. [F11]
-- Enhanced due diligence is not complete; the case status is REFERRED. [F12]
+- The no response referral deadline was 2022-09-09. [F08]
+- The customer was notified and asked to explain on 2022-09-02. [F09]
+- A reminder was sent to the customer on 2022-09-06. [F10]
+- A reminder was sent to the customer on 2022-09-08. [F11]
+- No explanation was received from the customer in time. [F12]
+- Enhanced due diligence is not complete; the case status is REFERRED. [F13]

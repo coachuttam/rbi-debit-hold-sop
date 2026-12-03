@@ -370,7 +370,7 @@ def drafted_label(referral_md: str) -> str:
 def _day(value: Any) -> str:
     import pandas as pd
 
-    return pd.Timestamp(value).strftime("%d %b %Y")
+    return str(pd.Timestamp(value).strftime("%d %b %Y"))
 
 
 def deadline_event(case: dict[str, Any], key: str) -> tuple[str, str] | None:

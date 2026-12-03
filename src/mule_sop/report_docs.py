@@ -228,7 +228,7 @@ Clause-by-clause mapping: `docs/REGULATORY.md`.
 
 ## 2. What was built
 
-An add-on module for AML platforms (such as AMLOCK), run end to end on a laptop:
+An add-on module for AML platforms, run end to end on a laptop:
 - **A, B:** detection (LightGBM behaviour model, logistic-regression fusion, profile check).
 - **C:** fund tracing (proportional rule) and a hold calculator with a likely-innocent
   review flag.

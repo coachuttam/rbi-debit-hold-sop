@@ -72,7 +72,7 @@ src/mule_sop/
 
 ## Target production integration (not built)
 
-- Runs inside an AML platform (such as AMLOCK); reads core banking via its APIs; places holds via the core banking system's hold API (core banking such as Kastle or iMAL, or another core).
+- Runs inside an AML platform; reads core banking via its APIs; places holds via the core banking system's hold API (core banking such as Kastle or iMAL, or another core).
 - CFCFRMS integration for incoming requests and outgoing referrals.
 - STR filing through the AML platform's regulatory reporting.
 - All on-prem; no customer data to third-party services.

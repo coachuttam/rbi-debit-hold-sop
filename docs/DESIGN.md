@@ -25,7 +25,7 @@ Every synthetic row carries `synthetic=True`. Code: `src/mule_sop/simulator/`, r
 | Onboarding | LightGBM on BAF features | SHAP top factors |
 | Behaviour (7/30/90-day windows from `open_date`, `detection/windows.py`) | LightGBM on features: days to first big credit, unique senders, pass-through ratio, drain speed, round amounts, night share | SHAP |
 | Graph | Existing GNN from `aml-gnn-transfer`, fine-tuned on mule labels, scored by account age | Evidence subgraph (`evidence_flow`: money in/out, neighbours, shared devices) + GNN second-opinion line (`gnn_scores.second_opinion_text`); no GNNExplainer (ADR-009) |
-| External | Score from MuleHunter, Clari5 or an AML platform (such as AMLOCK) as a feature (optional; missing allowed). Slot only in this prototype: not connected, no score supplied | Passed through as a named reason |
+| External | Score from MuleHunter, Clari5 or an AML platform as a feature (optional; missing allowed). Slot only in this prototype: not connected, no score supplied | Passed through as a named reason |
 | Profile mismatch (B) | Rule: credits in window ÷ (declared income × window/365); occupation-based expected activity | Plain sentence: "₹40L credited in 90 days vs ₹6L/yr declared (27×)" |
 
 **Fusion:** logistic regression (stacking) over the component scores, so weights are readable. Output: `score` + top 3 reasons in plain words.

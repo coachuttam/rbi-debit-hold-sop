@@ -5,9 +5,9 @@
 ## Grounds of suspicion (written by LLM aml-student-typology2; check every sentence)
 
 - A payment of ₹22,210.17 was made from account SIM-VIC000888 to SIM-MULE000055 via IMPS on 2022-09-02 [F04].
-- The payment triggered a police complaint and a debit hold of the same amount [F05].
-- The customer provided an explanation that some friends had sent money which they asked to be passed on [F11].
-- The case is currently referred for further investigation [F12].
+- The payment triggered a police complaint and a debit hold of the same amount was placed [F05].
+- Despite notification and reminders, no explanation was received from the customer by the deadline [F09, F12].
+- The case is currently referred for further action [F13].
 
 ## Facts (template, each sentence cites its fact)
 
@@ -18,8 +18,9 @@
 - A debit hold of ₹22,210.17 was placed on 2022-09-02 for SIM-REQ000021; its status is active. [F05]
 - The notice deadline was 2022-09-02. [F06]
 - The explanation deadline was 2022-09-09. [F07]
-- The decision deadline was 2022-09-13. [F08]
+- The no response referral deadline was 2022-09-09. [F08]
 - The customer was notified and asked to explain on 2022-09-02. [F09]
 - A reminder was sent to the customer on 2022-09-06. [F10]
-- The customer gave an explanation on 2022-09-06. [F11]
-- Enhanced due diligence is not complete; the case status is REFERRED. [F12]
+- A reminder was sent to the customer on 2022-09-08. [F11]
+- No explanation was received from the customer in time. [F12]
+- Enhanced due diligence is not complete; the case status is REFERRED. [F13]
